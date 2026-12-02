@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cast sheet — lost & found style</title>
+<style>
+  @font-face { font-family: "Rubik"; src: url("../roblox/fonts/rubik-latin-800-normal.woff2") format("woff2"); font-weight: 800; }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// Character variants for the "lost & found" story style. ?char=0..5 renders one card (1080x1920).
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { RoundedBoxGeometry } from "./RoundedBoxGeometry.js";
+import { makeAvatars } from "./avatars.js";
+await document.fonts.load("800 80px Rubik", "Hello");
+const W = 1080, H = 1920, out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, W / H, 0.05, 200);
+scene.add(new THREE.HemisphereLight("#fff4e6", "#a07850", 1.6));
+const sun = new THREE.DirectionalLight("#fff2dc", 2.4); sun.position.set(-4, 9, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); scene.add(sun);
+const fillL = new THREE.PointLight("#ffe6c8", 6, 12, 1.2); fillL.position.set(2, 3, 4); scene.add(fillL);
+const rim = new THREE.DirectionalLight("#fff6e8", 2.2); rim.position.set(3, 6, -6); scene.add(rim); const rim2 = new THREE.DirectionalLight("#ffd9b0", 1.2); rim2.position.set(-4, 4, -5); scene.add(rim2);
+// lost & found backdrop: warm plank wall, shelf with tagged junk, plank floor
+const plank = (base) => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, y, 512, 3); for (let x = (y / 64 % 2) * 128; x < 512; x += 256) g.fillRect(x, y, 3, 64);
+    for (let k = 0; k < 6; k++) { g.strokeStyle = "rgba(90,45,15,0.35)"; g.lineWidth = 2; g.beginPath(); const yy = y + 8 + k * 9; g.moveTo(0, yy); g.bezierCurveTo(150, yy + 6, 300, yy - 6, 512, yy + 3); g.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+const wallT = plank("#d9904e"); wallT.repeat.set(3, 2);
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.MeshStandardMaterial({ map: wallT, roughness: 0.8 })); wall.position.set(0, 4, -1.6); wall.receiveShadow = true; scene.add(wall);
+const floorT = plank("#c97f42"); floorT.repeat.set(3, 3);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: floorT, roughness: 0.7 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const shelfM = new THREE.MeshStandardMaterial({ map: plank("#b8743a"), roughness: 0.7 });
+for (const y of [4.2]) { const sh = new THREE.Mesh(new RoundedBoxGeometry(9, 0.16, 0.9, 3, 0.04), shelfM); sh.position.set(0, y, -1.15); sh.castShadow = sh.receiveShadow = true; scene.add(sh);
+  const junk = [["#ffd23f", 0.4, -2.2], ["#3f7bd5", 0.3, -1.1], ["#e0463a", 0.35, 1.2], ["#f2f2f2", 0.3, 2.3], ["#5eae5a", 0.45, -3.3]];
+  for (const [c, s, x] of junk) { const b = new THREE.Mesh(new RoundedBoxGeometry(s * 1.6, s, s, 3, 0.05), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); b.position.set(x, y + 0.08 + s / 2, -1.15); b.castShadow = true; scene.add(b); } }
+const { avatar, pose } = makeAvatars(THREE);
+const CAST = [
+  { name: "Grandpa Walt", note: "wild hair + beard, argyle vest", ex: "smile", o: { faceStyle: "classic", skin: "#f3d9bf", hairKind: "wild", hair: "#eeeeee", hairHi: "#ffffff", beard: "#f2f2f2", brow: "#cfcfcf",
+      top: { kind: "argyle", c: "#8a5a36", c2: "#5a3420", c3: "#e8d0a0", front: "vest" }, sleeve: { kind: "knit", c: "#efe6d6" }, pants: { kind: "slacks", c: "#8a7a68" }, shoe: "#4a3220", sole: "#2a1c10", body: ["tag"], tag: "1126" } },
+  { name: "Mrs. Gable", note: "bowl cut, striped sweater, scarf", ex: "shock", o: { faceStyle: "classic", skin: "#f3d0b4", hairKind: "bowl", hair: "#f2d23a", top: { kind: "stripesH", c: "#151515", c2: "#2e2e2e" },
+      pants: { kind: "denim", c: "#6f8fb8" }, shoe: "#f4f4f4", sole: "#d8d8d8", body: ["scarf"], scarf: "#f2f2f2", scarf2: "#151515" } },
+  { name: "Clerk Benny", note: "L&F apron, cap, mustache", ex: "grin", o: { faceStyle: "classic", skin: "#d8a27a", hairKind: "neat", hair: "#3a2a1e", mustache: "#3a2a1e", acc: ["cap"], capCol: "#2f8a4a",
+      top: { kind: "shirt", c: "#f4f0e4", front: "apron", tee: "#2f8a4a" }, pants: { kind: "slacks", c: "#4a4f5a" }, shoe: "#2a1c14", sole: "#1a120c" } },
+  { name: "Mia", note: "space buns, yellow hoodie", ex: "happy", o: { faceStyle: "classic", skin: "#f6d6b8", hairKind: "buns", hair: "#7fd8c8", hairHi: "#a8eee0", hairTie: "#ff6fa8", blush: true, scale: 0.84,
+      top: { kind: "hoodie", c: "#ffd23f", front: "hoodie" }, pants: { kind: "plain", c: "#3a4a8a" }, shoe: "#ff6fa8", sole: "#ffffff" } },
+  { name: "Leo", note: "bucket hat, star sweater", ex: "smirk", o: { faceStyle: "classic", skin: "#e9bb92", hairKind: "curtain", hair: "#2a1e18", acc: ["bucket"], hatCol: "#1a1a1a",
+      top: { kind: "stars", c: "#efe8dc", c2: "#6a6a72" }, pants: { kind: "denim", c: "#2a2c34" }, shoe: "#f4f4f4", sole: "#d8d8d8", freckles: true } },
+  { name: "Lost No. 2047", note: "grey 'unclaimed' look", ex: "neutral", o: { faceStyle: "classic", skin: "#f6d6b8", hairKind: "buns", hair: "#7fd8c8", hairTie: "#ff6fa8", scale: 0.84, lost: true,
+      top: { kind: "hoodie", c: "#ffd23f", front: "hoodie" }, pants: { kind: "plain", c: "#3a4a8a" }, shoe: "#ff6fa8", sole: "#ffffff", body: ["tag"], tag: "2047" } },
+];
+const i = +(new URLSearchParams(location.search).get("char") ?? 0), C = CAST[i], A = avatar(C.o); scene.add(A.root);
+const sit = i === 5;
+pose(A, sit ? { pos: [0, -0.4], y: 0.55, yaw: 0, legs: [-1.5, -1.5], armL: [-0.4, 0.15], armR: [-0.4, 0.15], ex: C.ex, head: [0.15, 0, 0.08] }
+             : { pos: [0, 0], yaw: 0.18, ex: C.ex, armL: i === 1 ? [-0.3, 1.0] : [0, 0.08], armR: i === 2 ? [-0.2, 2.5] : i === 1 ? [-0.3, 1.0] : [0, 0.08], head: [0, 0.12, 0] }, 1.2);
+if (sit) { const box = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.5, 1.4, 3, 0.05), shelfM); box.position.set(0, 0.25, -0.55); box.castShadow = box.receiveShadow = true; scene.add(box); }
+cam.position.set(0.3, 2.3, 7.0); cam.lookAt(0, 1.85, 0);
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam));
+const ao = new GTAOPass(scene, cam, W / 2, H / 2); ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1, scale: 1, samples: 12 }); composer.addPass(ao);
+composer.addPass(new BokehPass(scene, cam, { focus: 7.0, aperture: 0.003, maxblur: 0.008 }));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.15, 0.5, 0.92)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+window.render = () => { composer.render(); octx.drawImage(renderer.domElement, 0, 0);
+  octx.textAlign = "center"; octx.lineJoin = "round"; octx.font = "800 92px Rubik"; octx.lineWidth = 16; octx.strokeStyle = "#111"; octx.strokeText(C.name, W / 2, 1640); octx.fillStyle = "#fff"; octx.fillText(C.name, W / 2, 1640);
+  octx.font = "800 46px Rubik"; octx.lineWidth = 10; octx.strokeText(C.note, W / 2, 1720); octx.fillStyle = "#ffd23f"; octx.fillText(C.note, W / 2, 1720); return true; };
+window.render(); window.READY = true;
+</script>
+</body>
+</html>

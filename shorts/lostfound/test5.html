@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lost & Found — 5 s motion test</title>
+<style>
+  @font-face { font-family: "Rubik"; src: url("../roblox/fonts/rubik-latin-800-normal.woff2") format("woff2"); font-weight: 800; }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// 5-second test: the lost & found interior, our blocky cast driven by real skeletal animation clips (KayKit CC0).
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { RoundedBoxGeometry } from "../kit/RoundedBoxGeometry.js";
+import { makeAvatars } from "../kit/avatars.js";
+import { makeRetarget } from "../kit/retarget.js";
+await document.fonts.load("800 80px Rubik", "Hello");
+
+const W = 1080, H = 1920, DUR = 5.0;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#3a2416");
+const cam = new THREE.PerspectiveCamera(40, W / H, 0.05, 200);
+scene.add(new THREE.HemisphereLight("#fff1dc", "#8a5a34", 1.5));
+const sun = new THREE.DirectionalLight("#ffe9c8", 2.2); sun.position.set(-5, 10, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }); scene.add(sun);
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.6, ...o });
+const mk = (geo, mat, x, y, z, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const plankTex = (base, rep) => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) { g.fillStyle = "rgba(60,25,5,0.35)"; g.fillRect(0, y, 512, 3); for (let x = (y / 64 % 2) * 160; x < 512; x += 320) g.fillRect(x, y, 3, 64);
+    for (let k = 0; k < 6; k++) { g.strokeStyle = "rgba(110,50,15,0.28)"; g.lineWidth = 2; g.beginPath(); const yy = y + 8 + k * 9; g.moveTo(0, yy); g.bezierCurveTo(170, yy + 6, 340, yy - 6, 512, yy + 3); g.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); return t; };
+const canvasTex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+
+// ---------------- the lost & found room ----------------
+const wallM = std({ map: plankTex("#d98a48", [3, 2]), roughness: 0.75 }), floorM = std({ map: plankTex("#c47838", [4, 6]), roughness: 0.55 });
+mk(new THREE.PlaneGeometry(14, 18), floorM, 0, 0, -3).rotation.x = -Math.PI / 2;
+mk(new THREE.PlaneGeometry(14, 8), wallM, 0, 4, -9);
+for (const s of [-1, 1]) { const w = mk(new THREE.PlaneGeometry(18, 8), wallM, s * 6, 4, -3); w.rotation.y = -s * Math.PI / 2; }
+const ceil = mk(new THREE.PlaneGeometry(14, 18), std({ color: "#f4ead8" }), 0, 7, -3); ceil.rotation.x = Math.PI / 2;
+for (let z = -8; z < 4; z += 2.4) mk(new THREE.BoxGeometry(12, 0.3, 0.35), std({ map: plankTex("#8a5228", [2, 1]) }), 0, 6.8, z);
+// red rug runner
+const rug = mk(new THREE.PlaneGeometry(2.6, 11), std({ map: canvasTex(128, 512, (g, w, h) => { g.fillStyle = "#c22a2a"; g.fillRect(0, 0, w, h); g.strokeStyle = "#f2c94c"; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20); g.strokeStyle = "#7a1414"; g.lineWidth = 4; g.strokeRect(22, 22, w - 44, h - 44); }), roughness: 0.95 }), 0, 0.012, -3.5); rug.rotation.x = -Math.PI / 2;
+// shelves: three tiers on each side wall + back wall, packed with tagged lost things
+const shelfM = std({ map: plankTex("#b06a32", [2, 1]), roughness: 0.6 });
+const tagT = canvasTex(128, 64, (g) => { g.fillStyle = "#f2dfa8"; g.beginPath(); g.moveTo(20, 0); g.lineTo(128, 0); g.lineTo(128, 64); g.lineTo(20, 64); g.lineTo(0, 32); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(16, 32, 5, 0, 7); g.fill(); g.fillStyle = "#3a2a1a"; g.font = "800 26px Rubik"; g.fillText("No." + (100 + Math.floor(rnd() * 900)), 30, 42); });
+const ITEM = [
+  (p) => mk(rbox(0.5, 0.42, 0.3, 0.04), std({ color: ["#3f7bd5", "#e0463a", "#5eae5a", "#f2c94c"][Math.floor(rnd() * 4)] }), 0, 0.21, 0, p),                                    // book / box
+  (p) => mk(new THREE.SphereGeometry(0.22, 18, 14), std({ color: ["#ff8a3a", "#ffffff", "#e0463a"][Math.floor(rnd() * 3)], roughness: 0.4 }), 0, 0.22, 0, p),                         // ball
+  (p) => { const g = new THREE.Group(); p.add(g); mk(new THREE.SphereGeometry(0.2, 16, 12), std({ color: "#ffd23f", roughness: 0.35 }), 0, 0.18, 0, g); mk(new THREE.SphereGeometry(0.13, 16, 12), std({ color: "#ffd23f", roughness: 0.35 }), 0.12, 0.38, 0, g);
+    mk(new THREE.ConeGeometry(0.05, 0.12, 10), std({ color: "#ff8a3a" }), 0.25, 0.37, 0, g).rotation.z = -Math.PI / 2; return g; },                                                   // rubber duck
+  (p) => mk(new THREE.CylinderGeometry(0.15, 0.13, 0.32, 16), std({ color: "#ffffff", roughness: 0.3 }), 0, 0.16, 0, p),                                                             // mug
+  (p) => { const g = new THREE.Group(); p.add(g); mk(rbox(0.4, 0.08, 0.28, 0.03), std({ color: "#6a3f22" }), 0, 0.04, 0, g); return g; },                                            // wallet
+  (p) => { const g = new THREE.Group(); p.add(g); const gold = std({ color: "#e0b84a", metalness: 0.8, roughness: 0.3 });
+    mk(new THREE.TorusGeometry(0.1, 0.025, 8, 20), gold, 0, 0.12, 0, g); mk(new THREE.BoxGeometry(0.04, 0.22, 0.02), gold, 0.08, 0.06, 0, g).rotation.z = 0.6; return g; },          // keys
+];
+const shelfRun = (len, place) => { for (const y of [1.3, 2.6, 3.9, 5.2]) { const shelf = new THREE.Group(); place(shelf, y); scene.add(shelf);
+  mk(rbox(len, 0.12, 0.8, 0.03), shelfM, 0, 0, 0, shelf);
+  for (let x = -len / 2 + 0.4; x < len / 2 - 0.3; x += 0.55 + rnd() * 0.25) { const p = new THREE.Group(); p.position.set(x, 0.06, (rnd() - 0.5) * 0.25); p.rotation.y = (rnd() - 0.5) * 0.8; shelf.add(p); ITEM[Math.floor(rnd() * ITEM.length)](p);
+    if (rnd() < 0.7) { const tg = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), std({ map: tagT, side: THREE.DoubleSide })); tg.position.set(x + 0.1, -0.14, 0.41); tg.rotation.z = (rnd() - 0.5) * 0.6; shelf.add(tg); } } } };
+shelfRun(10, (g, y) => { g.position.set(0, y, -8.55); });
+shelfRun(9, (g, y) => { g.position.set(-5.55, y, -3.5); g.rotation.y = Math.PI / 2; });
+shelfRun(9, (g, y) => { g.position.set(5.55, y, -3.5); g.rotation.y = -Math.PI / 2; });
+// low bench-shelf where lost people get parked (Grandpa sits here)
+const bench = mk(rbox(1.0, 0.9, 2.6, 0.05), shelfM, -2.5, 0.45, -3.6);
+const benchTag = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), std({ map: canvasTex(256, 128, (g) => { g.fillStyle = "#2f8a4a"; g.fillRect(0, 0, 256, 128); g.fillStyle = "#fff"; g.font = "800 46px Rubik"; g.fillText("SHELF 3", 22, 82); }) })); benchTag.position.set(-1.99, 0.55, -3.6); benchTag.rotation.y = Math.PI / 2; scene.add(benchTag);
+// counter with brass bell (Benny stands behind it)
+mk(rbox(3.2, 1.5, 1.1, 0.05), std({ map: plankTex("#8a4f26", [1, 1]) }), 2.8, 0.75, -2.6);
+mk(rbox(3.4, 0.12, 1.3, 0.04), std({ color: "#2f8a4a", roughness: 0.4 }), 2.8, 1.56, -2.6);
+mk(new THREE.SphereGeometry(0.16, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: "#e0b84a", metalness: 0.9, roughness: 0.25 }), 2.0, 1.62, -2.4);
+// a chair for Mrs. Gable
+const chair = new THREE.Group(); chair.position.set(-3.7, 0, -0.6); chair.rotation.y = 1.0; scene.add(chair);
+mk(rbox(1.0, 0.12, 1.0, 0.04), std({ color: "#3f7bd5" }), 0, 0.85, 0, chair); mk(rbox(1.0, 1.0, 0.12, 0.04), std({ color: "#3f7bd5" }), 0, 1.4, -0.45, chair);
+for (const [x, z] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) mk(new THREE.BoxGeometry(0.08, 0.85, 0.08), std({ color: "#555" }), x, 0.42, z, chair);
+// green hanging lamps (warm pools of light)
+for (const z of [-7, -3.5, 0]) { const cord = mk(new THREE.CylinderGeometry(0.02, 0.02, 1.4), std({ color: "#222" }), 0, 6.3, z);
+  const shade = mk(new THREE.ConeGeometry(0.55, 0.45, 24, 1, true), std({ color: "#2f8a4a", side: THREE.DoubleSide, roughness: 0.4 }), 0, 5.4, z);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), new THREE.MeshBasicMaterial({ color: "#fff3cc", toneMapped: false })); bulb.position.set(0, 5.22, z); scene.add(bulb);
+  const pl = new THREE.PointLight("#ffd9a0", 9, 9, 1.3); pl.position.set(0, 5.0, z); scene.add(pl); }
+// back door with window to the street
+mk(rbox(1.7, 3.2, 0.15, 0.05), std({ color: "#2f8a4a", roughness: 0.4 }), 0, 1.6, -8.95);
+const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3), new THREE.MeshBasicMaterial({ color: "#bfe4ff", toneMapped: false })); win.position.set(0, 2.2, -8.86); scene.add(win);
+
+// ---------------- cast ----------------
+const { avatar, pose } = makeAvatars(THREE);
+const RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const WALT = avatar({ faceStyle: "classic", skin: "#f3d9bf", hairKind: "wild", hair: "#eeeeee", hairHi: "#ffffff", beard: "#f2f2f2", brow: "#cfcfcf",
+  top: { kind: "argyle", c: "#8a5a36", c2: "#5a3420", c3: "#e8d0a0", front: "vest" }, sleeve: { kind: "knit", c: "#efe6d6" }, pants: { kind: "slacks", c: "#8a7a68" }, shoe: "#4a3220", sole: "#2a1c10", body: ["tag"], tag: "1126" });
+const GABLE = avatar({ faceStyle: "classic", skin: "#f3d0b4", hairKind: "bowl", hair: "#f2d23a", top: { kind: "stripesH", c: "#151515", c2: "#2e2e2e" }, pants: { kind: "denim", c: "#6f8fb8" }, shoe: "#f4f4f4", sole: "#d8d8d8", body: ["scarf"], scarf: "#f2f2f2", scarf2: "#151515" });
+const BENNY = avatar({ faceStyle: "classic", skin: "#d8a27a", hairKind: "neat", hair: "#3a2a1e", mustache: "#3a2a1e", acc: ["cap"], capCol: "#2f8a4a", top: { kind: "shirt", c: "#f4f0e4", front: "apron", tee: "#2f8a4a" }, pants: { kind: "slacks", c: "#4a4f5a" }, shoe: "#2a1c14", sole: "#1a120c" });
+const MIA = avatar({ faceStyle: "classic", skin: "#f6d6b8", hairKind: "buns", hair: "#7fd8c8", hairHi: "#a8eee0", hairTie: "#ff6fa8", blush: true, scale: 0.84, top: { kind: "hoodie", c: "#ffd23f", front: "hoodie" }, pants: { kind: "plain", c: "#3a4a8a" }, shoe: "#ff6fa8", sole: "#ffffff" });
+const CAST = [WALT, GABLE, BENNY, MIA]; CAST.forEach((A) => scene.add(A.root));
+const DRV = new Map(CAST.map((A) => [A, RT.driver()]));
+const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lerp = (a, b, k) => a + (b - a) * k;
+/** crossfade between clip segments: segs = [[t0, clip, opts]] — each starts at t0; 0.25 s blend between neighbours */
+const play = (A, t, segs, place, face) => {
+  pose(A, { pos: place.pos, ...face }, t);
+  let i = segs.length - 1; while (i > 0 && t < segs[i][0]) i--;
+  const [t0, c0, o0 = {}] = segs[i], layers = [{ clip: c0, time: (t - t0) * (o0.speed ?? 1) + (o0.offset ?? 0), weight: 1, hold: o0.hold }];
+  if (i > 0) { const k = sm((t - t0) / 0.25); if (k < 1) { const [p0, c1, o1 = {}] = segs[i - 1]; layers[0].weight = k; layers.push({ clip: c1, time: (t - p0) * (o1.speed ?? 1) + (o1.offset ?? 0), weight: 1 - k, hold: o1.hold }); } }
+  RT.apply(A, DRV.get(A), layers, place);
+};
+
+// ---------------- shots ----------------
+const SHOTS = [
+  { t: 0, cam: [[1.4, 3.0, 5.6], [-0.4, 2.2, -4.5], [0.9, 2.8, 4.4], [-0.6, 2.1, -4.5]], fov: 42 },      // wide: Walt walks in, Mia dashes past
+  { t: 2.05, cam: [[0.9, 2.8, 1.2], [2.9, 2.5, -3.4], [1.4, 2.7, 0.4], [2.9, 2.5, -3.4]], fov: 40 },      // Benny cheers behind the counter
+  { t: 3.15, cam: [[3.4, 2.9, 1.4], [-1.7, 1.6, -3.6], [2.8, 2.7, 0.7], [-1.7, 1.6, -3.6]], fov: 42 },  // Walt sits down on shelf 3
+];
+const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), focus = new THREE.Vector3();
+const WALT_PATH = (t) => { const k = Math.min(1, t / 3.0); return [lerp(0.1, -1.55, sm((t - 1.0) / 2.0)), lerp(-7.8, -3.6, k)]; };
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--; const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t));
+  cam.position.set(...lerp3(S.cam[0], S.cam[2], k)); cam.lookAt(...lerp3(S.cam[1], S.cam[3], k)); cam.fov = S.fov; cam.updateProjectionMatrix();
+  // Walt: walks down the rug, turns, sits on shelf 3
+  const wp = WALT_PATH(Math.min(t, 3.0)), turning = sm((t - 2.6) / 0.5);
+  play(WALT, t, [[0, "Walking_A"], [3.05, "Sit_Chair_Down", { hold: true }], [4.3, "Sit_Chair_Idle"]], { pos: wp, yaw: lerp(-0.25, Math.PI / 2, turning) }, { ex: t > 3.6 ? "happy" : "smile", look: 0 });
+  // Mia: dashes across in the background
+  const mx = lerp(-6.5, 6.5, (t - 0.1) / 1.9); MIA.root.visible = t > 0.1 && t < 2.05;
+  if (MIA.root.visible) play(MIA, t, [[0, "Running_A", { speed: 1.1 }]], { pos: [mx, -6.6], yaw: Math.PI / 2 }, { ex: "happy" });
+  // Benny: idle behind the counter, cheers when Walt arrives
+  play(BENNY, t, [[0, "Idle", { offset: 0.4 }], [2.2, "Cheer"]], { pos: [2.9, -3.4], yaw: -0.35 }, { ex: t > 2.2 ? "grin" : "smile", look: -0.6 });
+  // Mrs. Gable: sitting on her chair, waiting to be claimed — head turns to watch
+  play(GABLE, t, [[0, "Sit_Chair_Idle", { offset: 0.7 }]], { pos: [-3.45, -0.45], yaw: 1.0 }, { ex: t > 3.4 ? "shock" : "neutral", look: -1 });
+  focus.set(...(si === 0 ? [wp[0], 2, wp[1]] : si === 1 ? [2.9, 2.4, -3.4] : [-1.6, 1.8, -3.6]));
+  bokeh.uniforms.focus.value = cam.position.distanceTo(focus);
+};
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam));
+const ao = new GTAOPass(scene, cam, W / 2, H / 2); ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.5, thickness: 1, scale: 1, samples: 10 }); composer.addPass(ao);
+const bokeh = new BokehPass(scene, cam, { focus: 6, aperture: 0.0025, maxblur: 0.007 }); composer.addPass(bokeh);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.22, 0.5, 0.9)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+let WORDS = [];
+const caption = (t) => { const w = [...WORDS].reverse().find((x) => t >= x.s - 0.02); if (!w || t > w.e + 0.3) return; const txt = w.w.replace(/[.,!?]+$/, "");
+  octx.save(); octx.translate(W / 2, H * 0.6); const p = Math.min(1, (t - w.s) / 0.08); octx.scale(0.9 + 0.1 * p, 0.9 + 0.1 * p);
+  octx.font = "800 84px Rubik"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round"; octx.shadowColor = "rgba(0,0,0,0.5)"; octx.shadowBlur = 10; octx.shadowOffsetY = 4;
+  octx.lineWidth = 14; octx.strokeStyle = "#111"; octx.strokeText(txt, 0, 0); octx.shadowColor = "transparent"; octx.fillStyle = "#fff"; octx.fillText(txt, 0, 0); octx.restore(); };
+window.render = (t) => { render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); caption(t);
+  const f = Math.min(1, (DUR - t) / 0.15); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - f})`; octx.fillRect(0, 0, W, H); } return true; };
+window.DUR = DUR;
+WORDS = (await (await fetch("voice/words_full.json")).json()).filter((w) => w.s < 4.9);
+window.render(+(new URLSearchParams(location.search).get("t") ?? 1)); window.READY = true;
+</script>
+</body>
+</html>

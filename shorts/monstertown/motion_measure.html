@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script></head><body>
+<script type="module">
+// measures foot trajectories of monster2 driven by a KayKit clip (scale 1, in place) → stance timing + foot speed
+import * as THREE from "three";
+import { makeMonsters2 } from "../kit/monster2.js";
+import { makeRetarget } from "../kit/retarget.js";
+const RT = await makeRetarget(THREE, "../kit/rig/anims.glb"), { monster } = makeMonsters2(THREE);
+const M = monster({ eyes: "cyclops", scale: 1 }), D = RT.driver(); const sc = new THREE.Scene(); sc.add(M.root);
+window.measure = (clip = "Walking_C", n = 120) => { const dur = RT.duration(clip), rows = [];
+  for (let i = 0; i <= n; i++) { const t = dur * i / n; RT.apply(M, D, [{ clip, time: t, weight: 1 }], { pos: [0, 0], yaw: 0 }); M.root.updateMatrixWorld(true);
+    const f = M.legs.map((L) => L.localToWorld(new THREE.Vector3(0, -1.84, 0.12))); rows.push([+t.toFixed(3), ...f.flatMap((v) => [+v.y.toFixed(3), +v.z.toFixed(3)]), +M.root.position.y.toFixed(3)]); }
+  return JSON.stringify({ dur, rows }); };
+window.READY = true;
+</script></body></html>

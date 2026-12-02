@@ -1,0 +1,152 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Floors — hook test</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("fonts/anton-latin-400-normal.woff2") format("woff2"); }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// "In this town, every time you tell your kid no, your house loses a floor." — hook test (~6 s). ?t=seconds renders one frame.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeTown2 } from "../kit/town2.js";
+import { makeRetarget } from "../kit/retarget.js";
+import { makeAvatars } from "../kit/avatars.js";
+await document.fonts.load("80px Anton", "HELLO");
+
+const W = 1080, H = 1920, DUR = 6.2;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / H, 0.05, 600);
+const T = makeTown2(THREE);
+scene.background = T.sky(); scene.fog = new THREE.Fog("#dfe8f4", 60, 220);
+scene.add(new THREE.HemisphereLight("#eef2ff", "#b8c890", 2.0));
+const sun = new THREE.DirectionalLight("#fff4e0", 2.3); sun.position.set(-14, 30, 18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 22, bottom: -4, near: 1, far: 90 }); sun.target.position.set(0, 6, 0); scene.add(sun, sun.target);
+const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true, ...o });
+const mesh = (g, m) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; return x; };
+let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+// ---------------- ground: lawn, sidewalk, road ----------------
+const lawn = mesh(new THREE.PlaneGeometry(400, 400), M("#9ccf6a")); lawn.rotation.x = -Math.PI / 2; scene.add(lawn);
+const road = mesh(new THREE.PlaneGeometry(400, 7), M("#6d7078")); road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 8.5); scene.add(road);
+for (let i = -40; i < 40; i++) { const d = mesh(new THREE.PlaneGeometry(1.6, 0.18), M("#f2f2e8")); d.rotation.x = -Math.PI / 2; d.position.set(i * 3.2, 0.02, 8.5); scene.add(d); }
+const walk = mesh(new THREE.BoxGeometry(400, 0.12, 2.2), M("#d8d4cc")); walk.position.set(0, 0.06, 4.0); scene.add(walk);
+
+// ---------------- narrow tower-houses: one floor = one module ----------------
+const floorTex = (wall, trim, door) => { const c = document.createElement("canvas"); c.width = 128; c.height = 128; const g = c.getContext("2d");
+  g.fillStyle = wall; g.fillRect(0, 0, 128, 128); g.fillStyle = "rgba(0,0,0,0.05)"; for (let y = 6; y < 128; y += 10) g.fillRect(0, y, 128, 2);   // siding lines
+  g.fillStyle = trim; g.fillRect(0, 120, 128, 8);
+  const win = (x, w) => { g.fillStyle = "#ffffff"; g.fillRect(x - 4, 26, w + 8, 64); g.fillStyle = "#4a7fd8"; g.fillRect(x, 30, w, 56); g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(x, 30, w, 12); g.fillStyle = "#ffffff"; g.fillRect(x + w / 2 - 2, 30, 4, 56); g.fillRect(x, 56, w, 4);
+    g.fillStyle = "#c8503a"; g.fillRect(x - 6, 90, w + 12, 10); g.fillStyle = "#e8507a"; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(x + i * (w / 4), 88, 5, 0, 7); g.fill(); } };
+  if (door) { win(14, 30); g.fillStyle = "#ffffff"; g.fillRect(74, 34, 44, 94); g.fillStyle = door; g.fillRect(79, 39, 34, 89); g.fillStyle = "#f2d23a"; g.fillRect(104, 82, 5, 5); }
+  else { win(14, 36); win(78, 36); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const towerHouse = (o) => {
+  const g = new THREE.Group(), Wd = o.w ?? 2.4, D = o.d ?? 2.4, FH = 1.0, floors = [];
+  const side = new THREE.MeshStandardMaterial({ map: floorTex(o.wall, o.trim ?? "#ffffff"), roughness: 0.9 }), front0 = new THREE.MeshStandardMaterial({ map: floorTex(o.wall, o.trim ?? "#ffffff", o.door ?? "#d8404a"), roughness: 0.9 });
+  const top = M(o.wall);
+  for (let i = 0; i < o.n; i++) { const fg = new THREE.Group(); g.add(fg);
+    const b = mesh(new THREE.BoxGeometry(Wd, FH, D), [side, side, top, top, i === 0 ? front0 : side, side]); b.position.y = FH / 2; fg.add(b);
+    const band = mesh(new THREE.BoxGeometry(Wd + 0.08, 0.07, D + 0.08), M(o.trim ?? "#ffffff")); band.position.y = FH; fg.add(band);
+    floors.push(fg); }
+  // gable roof + chimney + antenna
+  const roof = new THREE.Group(); g.add(roof);
+  const rg = new THREE.CylinderGeometry(0.01, (Wd + 0.5) * 0.72, 1.3, 4, 1); rg.rotateY(Math.PI / 4);
+  const rm = mesh(rg, M(o.roof)); rm.scale.z = (D + 0.4) / (Wd + 0.4); rm.position.y = 0.65; roof.add(rm);
+  const ch = mesh(new THREE.BoxGeometry(0.3, 0.8, 0.3), M("#b86a4a")); ch.position.set(Wd * 0.25, 0.7, -0.4); roof.add(ch);
+  if (o.antenna) { const a = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2), M("#888")); a.position.set(-0.3, 1.5, 0); roof.add(a); const x = mesh(new THREE.BoxGeometry(0.7, 0.03, 0.03), M("#888")); x.position.set(-0.3, 1.9, 0); roof.add(x); }
+  // porch step
+  const step = mesh(new THREE.BoxGeometry(0.9, 0.12, 0.5), M("#e8e4dc")); step.position.set(Wd * 0.22, 0.06, D / 2 + 0.25); g.add(step);
+  g.userData = { floors, roof, FH, gone: new Array(o.n).fill(0) };
+  g.layout = () => { let y = 0; floors.forEach((f, i) => { const k = 1 - g.userData.gone[i]; f.position.y = y; f.scale.y = Math.max(0.0001, k); f.visible = k > 0.01; y += FH * k; }); roof.position.y = y; return y; };
+  g.layout(); return g;
+};
+const HERO = towerHouse({ n: 12, wall: "#f7d9e4", roof: "#4a7ad0", trim: "#ffffff", door: "#3a9a6a", antenna: true }); scene.add(HERO);
+const NEIGH = [[-3.4, 4, "#cfe6f7", "#d8506a"], [-6.6, 7, "#fbeab8", "#3a9a6a"], [-9.8, 2, "#d8f0d0", "#e0904a"], [3.4, 6, "#e2dcf7", "#d8506a"], [6.6, 3, "#ffd8b0", "#4a7ad0"], [9.8, 9, "#f4f1e6", "#7a5ad0"], [13, 5, "#bfe0f2", "#e0904a"], [-13, 6, "#f7d9e4", "#3a9a6a"]];
+NEIGH.forEach(([x, n, wall, roof], i) => { const h = towerHouse({ n, wall, roof, door: ["#d8404a", "#4a7ad0", "#e0904a"][i % 3], antenna: i % 2 === 0 }); h.position.set(x, 0, -0.2 * (i % 3)); scene.add(h); });
+for (let i = 0; i < 14; i++) { const tr = T.tree(rnd, 1.8 + rnd() * 0.8); tr.position.set(-22 + i * 3.4 + rnd(), 0, 2.4 + (i % 2) * 0.3); if (Math.abs(tr.position.x) > 1.6) scene.add(tr); }
+for (let i = 0; i < 10; i++) { const h = towerHouse({ n: 2 + Math.floor(rnd() * 6), wall: ["#f4f1e6", "#cfe6f7", "#fbeab8", "#d8f0d0"][i % 4], roof: ["#d8506a", "#4a7ad0", "#3a9a6a"][i % 3] }); h.position.set(-18 + i * 4, 0, 15); h.rotation.y = Math.PI; scene.add(h); }
+// fence + mailbox in front of the hero house
+for (let i = -6; i <= 6; i++) { if (Math.abs(i) < 2) continue; const p = mesh(new THREE.BoxGeometry(0.08, 0.5, 0.05), M("#ffffff")); p.position.set(i * 0.2, 0.25, 2.9); scene.add(p); }
+const rail = mesh(new THREE.BoxGeometry(2.6, 0.05, 0.04), M("#ffffff")); rail.position.set(0, 0.38, 2.9); scene.add(rail);
+
+// ---------------- mom + kid ----------------
+const RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const { avatar, pose } = makeAvatars(THREE);
+const MOM = avatar({ faceStyle: "classic", skin: "#f0c8a0", hairKind: "bob", hair: "#5a3220", top: { kind: "knit", c: "#c8506a", c2: "#f2a0b0" }, pants: { kind: "denim", c: "#3a4a78" }, scale: 0.34 }); scene.add(MOM.root);
+const KID = avatar({ faceStyle: "classic", skin: "#f0c8a0", hairKind: "fluffy", hair: "#7a4a2a", top: { kind: "stripesH", c: "#3a8ad8", c2: "#f2f2f2" }, pants: { kind: "plain", c: "#3a3a44" }, scale: 0.24 }); scene.add(KID.root);
+const momD = RT.driver(), kidD = RT.driver();
+const dust = T.dust(scene, { count: 80 });
+
+// ---------------- timeline ----------------
+const T_NO = 2.93, T_DROP = 4.5, DROP = 0.22;
+const F2 = HERO.userData.floors[2].children[0]; F2.material = F2.material.map((m) => m.clone());   // the floor that goes: it shudders and flashes first
+const SHOTS = [
+  // 1: start on the antenna and roof, tilt and crane down the side of the tall house to mom and kid at the door
+  { t: 0, cam: (k) => { const e = sm(k ** 0.9), y = 15.2 - 14.3 * e; return [[3.2 - 0.6 * e, y + 0.4, 6.2 + 1.2 * e], [0.3, y - 0.8 + 0.5 * e, 1.6 + 1.4 * e]]; }, fov: 48 },
+  // 2: low wide on the street: the whole house; a floor squashes out and everything above drops
+  { t: 3.35, cam: (k) => [[2.6 - 0.6 * k, 0.4, 12.8 - 0.8 * k], [0, 6.4 - 0.3 * k, 0]], fov: 56 },
+];
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--; const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = Math.max(0, Math.min(1, (t - S.t) / (t1 - S.t)));
+  // floor 3 (index 2) squashes out; a little overshoot bounce as the upper floors land
+  const fl = t > 3.95 && t < T_DROP ? 0.5 + 0.5 * Math.sin((t - 3.95) * 38) : 0; F2.material.forEach((m) => m.emissive.setRGB(0.55 * fl, 0.1 * fl, 0.05 * fl)); HERO.userData.floors[2].position.x = 0;
+  const d = (t - T_DROP) / DROP; HERO.userData.gone[2] = d <= 0 ? 0 : d >= 1 ? 1 : d * d;
+  HERO.layout(); if (t > 3.95 && t < T_DROP) HERO.userData.floors[2].position.x = Math.sin(t * 90) * 0.04; const land = t - (T_DROP + DROP); if (land > 0 && land < 0.6) HERO.userData.roof.position.y += 0;
+  const bounce = land > 0 ? Math.sin(land * 22) * 0.12 * Math.exp(-land * 7) : 0;
+  HERO.userData.floors.forEach((f, i) => { if (i > 2) f.position.y += bounce; }); HERO.userData.roof.position.y += bounce;
+  HERO.rotation.z = land > 0 ? Math.sin(land * 17) * 0.012 * Math.exp(-land * 5) : (t > 3.9 && t < T_DROP ? Math.sin(t * 40) * 0.003 : 0);   // groan before it drops
+  // mom says "no" with a finger wag; kid looks up at her, then up at the house
+  const wag = t > T_NO - 0.15 && t < T_NO + 0.9 ? Math.sin((t - T_NO) * 16) * 0.35 : 0;
+  pose(MOM, { pos: [0.65, 1.95], y: 0.12, yaw: -0.34, ex: t > T_NO - 0.3 ? "angry" : "neutral", talk: t > T_NO - 0.05 && t < T_NO + 0.45 }, t);
+  RT.apply(MOM, momD, [{ clip: "Idle", time: t, weight: 1 }], { pos: [0.65, 1.95], yaw: -0.34, y: 0.12 });
+  MOM.arms[0].rotation.set(-1.5 + wag * 0.3, 0, 0.25 + wag);
+  const kidUp = sm((t - 4.0) / 0.4);
+  pose(KID, { pos: [0.15, 3.35], y: 0.12, yaw: 2.8, ex: t > T_NO + 0.1 ? (t > 4.2 ? "shock" : "sad") : "happy", look: 0 }, t);
+  RT.apply(KID, kidD, [{ clip: "Idle", time: t + 0.4, weight: 1 }], { pos: [0.15, 3.35], yaw: 2.8, y: 0.12 });
+  KID.head.rotateX(-0.25 - kidUp * 0.45);
+  dust.update(t, [{ pos: [0, 2.2, 1.4], every: 0.03, from: T_DROP + DROP - 0.05, to: T_DROP + DROP + 0.25, size: 2.6, spread: 3.4, rise: 0.6, life: 1.6, drift: [0, 1.2], alpha: 0.8 },
+    { pos: [0, 2.2, -1.4], every: 0.05, from: T_DROP + DROP - 0.05, to: T_DROP + DROP + 0.2, size: 1.8, spread: 2.8, rise: 0.5, life: 1.6 }]);
+  // camera (+ jolt when it lands)
+  const [p, l] = S.cam(k); const jolt = land > 0 && land < 0.5 ? Math.sin(land * 60) * 0.12 * (1 - land / 0.5) : 0;
+  cam.position.set(p[0], p[1] + jolt, p[2]); cam.lookAt(l[0], l[1] + jolt * 0.5, l[2]); cam.fov = S.fov; cam.updateProjectionMatrix();
+};
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+// captions: short phrases (2–3 words) held on screen; the spoken word is highlighted
+let WORDS = [], GROUPS = [];
+const groupWords = (ws) => { const G = []; let cur = [];
+  ws.forEach((w, i) => { cur.push(w); const end = /[,.!?]$/.test(w.w) || cur.length === 3 || (cur.length === 2 && /^(your|you|a|the)$/i.test(ws[i + 1]?.w ?? "") === false && /^(every|tell)$/i.test(w.w) === false && cur.length >= 2);
+    if (end) { G.push(cur); cur = []; } }); if (cur.length) G.push(cur); return G; };
+const caption = (t) => { const g = [...GROUPS].reverse().find((G) => t >= G[0].s - 0.03); if (!g || t > g.at(-1).e + 0.4) return;
+  const p = Math.min(1, (t - g[0].s) / 0.08), size = g.length === 1 ? 150 : 104;
+  octx.save(); octx.translate(W / 2, H * 0.66); octx.scale(0.9 + 0.1 * p, 0.9 + 0.1 * p);
+  octx.font = `${size}px Anton`; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  const parts = g.map((w) => w.w.replace(/[.,!?]+$/, "").toUpperCase()), sp = size * 0.28, widths = parts.map((s) => octx.measureText(s).width);
+  let x = -(widths.reduce((a, b) => a + b, 0) + sp * (parts.length - 1)) / 2;
+  parts.forEach((s, i) => { const on = t >= g[i].s - 0.03;
+    octx.fillStyle = "rgba(20,16,30,0.85)"; octx.fillText(s, x + 5, 7); octx.lineWidth = size * 0.1; octx.strokeStyle = "#141018"; octx.strokeText(s, x, 0);
+    octx.fillStyle = on && (i === g.length - 1 || t < g[i + 1].s - 0.03) ? "#ffd23f" : "#ffffff"; octx.fillText(s, x, 0); x += widths[i] + sp; });
+  octx.restore(); };
+window.render = (t) => { render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); caption(t);
+  const f = Math.min(1, t / 0.1, (DUR - t) / 0.3); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, f)})`; octx.fillRect(0, 0, W, H); } return true; };
+window.DUR = DUR;
+WORDS = await (await fetch("voice/words.json")).json();
+GROUPS = [[0, 3], [3, 5], [5, 7], [7, 9], [9, 10], [10, 12], [12, 15]].map(([a, b]) => WORDS.slice(a, b));
+window.render(+(new URLSearchParams(location.search).get("t") ?? 1)); window.READY = true;
+</script>
+</body>
+</html>

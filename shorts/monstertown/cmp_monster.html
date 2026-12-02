@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>monster2 compare</title>
+<style>html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head><body><canvas id="out"></canvas>
+<script type="module">
+// Test bench for kit/monster2.js. ?shot=body (low angle, like ref_0.5/ref_16) | face (close-up) ; ?t=seconds
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeMonsters2 } from "../kit/monster2.js";
+import { makeRetarget } from "../kit/retarget.js";
+const Q = new URLSearchParams(location.search), SHOT = Q.get("shot") ?? "body", EYES = Q.get("eyes") ?? "pair";
+const W = 1080, H = 1920;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 900);
+scene.background = new THREE.Color("#a6b8ec"); scene.fog = new THREE.Fog("#c8cce0", 60, 260);
+const hemi = new THREE.HemisphereLight("#dfe8ff", "#d8b080", 1.7); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff4e0", 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 160 }); scene.add(sun, sun.target);
+const flatM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true, ...o });
+// sand with ripples
+const dg = new THREE.PlaneGeometry(600, 600, 240, 240), pa = dg.attributes.position;
+for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i); pa.setZ(i, Math.sin(x * 0.04 + Math.sin(y * 0.03) * 2) * 1.6 + Math.sin(y * 0.07 + x * 0.02) * 0.9 + Math.sin(y * 1.6 + x * 0.3) * 0.06); }
+dg.computeVertexNormals(); const dunes = new THREE.Mesh(dg, flatM("#e6c08a", { roughness: 1 })); dunes.rotation.x = -Math.PI / 2; dunes.position.y = -0.6; dunes.receiveShadow = true; scene.add(dunes);
+for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(14 + (i % 3) * 5, 20 + (i % 3) * 6, 20 + (i % 4) * 8, 7), flatM("#d8a878", { roughness: 1 })); m.position.set(-150 + i * 42, 6, -170 - (i % 2) * 30); m.rotation.y = i; scene.add(m); }
+
+const { monster } = makeMonsters2(THREE), RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const SC = 4;
+const MON = monster({ eyes: EYES, horns: Q.has("horns"), scale: SC }); scene.add(MON.root); const D = RT.driver();
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+window.render = (t) => {
+  RT.apply(MON, D, [{ clip: Q.get("clip") ?? "Walking_C", time: t, weight: 1 }], { pos: [0, 0], yaw: 0, armSpread: 0.3 });
+  MON.root.scale.setScalar(SC); MON.root.position.y = MON.root.position.y * SC - 0.2;
+  MON.jaw.rotation.x = 0.4 + Math.sin(t * 3) * 0.05;
+  if (SHOT === "body") { cam.fov = 50; cam.position.set(10, 0.8, 25); cam.lookAt(0, 10.5, 0); }
+  else { cam.fov = 40; cam.position.set(4.5, 11.5, 16); cam.lookAt(0, 15, 3); }
+  cam.updateProjectionMatrix();
+  sun.position.set(-20, 50, 30); sun.target.position.set(0, 0, 0);
+  composer.render(); octx.drawImage(renderer.domElement, 0, 0); return true; };
+window.render(+(Q.get("t") ?? 0.5)); window.READY = true;
+</script></body></html>

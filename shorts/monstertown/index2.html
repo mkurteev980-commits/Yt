@@ -1,0 +1,129 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Blink v2 — monster town (10 s test)</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("fonts/anton-latin-400-normal.woff2") format("woff2"); }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// v2: gangly monster (kit/monster2.js) + stacked town on a pedestal, rippled desert, billowing dust (kit/town2.js)
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeMonsters2 } from "../kit/monster2.js";
+import { makeTown2 } from "../kit/town2.js";
+import { makeRetarget } from "../kit/retarget.js";
+import { makeAvatars } from "../kit/avatars.js";
+await document.fonts.load("80px Anton", "HELLO");
+
+const W = 1080, H = 1920, DUR = 10.4;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 1400);
+const T = makeTown2(THREE);
+const hemi = new THREE.HemisphereLight("#eef2ff", "#d9b48a", 2.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff6e8", 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+const shadowBox = (r) => Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 400 });
+scene.fog = new THREE.Fog("#e6dccb", 120, 520);
+const DAY = { sky: T.sky(), fog: "#e6dccb", sun: "#fff6e8", sunI: 2.2, hemi: ["#eef2ff", "#d9b48a", 2.0], exp: 1.0 };
+const DUSK = { sky: T.sky("#4a4688", "#d07a6a", "#f4b070"), fog: "#d8987a", sun: "#ffa868", sunI: 2.0, hemi: ["#b8a8e0", "#b07050", 1.4], exp: 1.0 };
+const look = (L) => { scene.background = L.sky; scene.fog.color.set(L.fog); sun.color.set(L.sun); sun.intensity = L.sunI; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; renderer.toneMappingExposure = L.exp; };
+const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+T.desert(scene, { y: -1.4 }); const dust = T.dust(scene, { count: 220 });
+
+// ---------------- Blink with the town on his back; the giant behind ----------------
+const { monster } = makeMonsters2(THREE), RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const SC = 4, BIGSC = 17;
+const BLINK = monster({ eyes: "cyclops", scale: SC }); scene.add(BLINK.root);
+const BACKTOWN = T.town({ seed: 7, density: 3.4 }); BLINK.root.add(BACKTOWN); BACKTOWN.scale.setScalar(0.3); BACKTOWN.position.set(0, 4.15, -0.75); BACKTOWN.rotation.x = 0.08;
+const BIG = monster({ eyes: "pair", horns: true, iris: "#ffd23f", fur: ["#3a1020", "#7a2638"], skin: "#2a0e18", scale: BIGSC }); scene.add(BIG.root);
+const blinkD = RT.driver(), bigD = RT.driver();
+
+// ---------------- the big set for close shots on his back (parked out of the other shots' view) ----------------
+const SETP = [0, 46, 330];
+const SET = new THREE.Group(); SET.position.set(...SETP); scene.add(SET);
+const BIGTOWN = T.town({ seed: 7, tiers: [[2.4, 1.6], [1.8, 1.3], [1.3, 1.2], [0.9, 1.0]] }); BIGTOWN.scale.setScalar(4); SET.add(BIGTOWN);
+const HOUSE = T.house({ wall: "#f2e27a", roof: "#3ab0c8" }); HOUSE.position.set(0, 0.2, 13.6); SET.add(HOUSE);
+const SIGN = T.sign("CHEAP"); SIGN.position.set(3.1, 0.2, 17.6); SIGN.rotation.y = -0.4; SET.add(SIGN);
+const { avatar, pose } = makeAvatars(THREE);
+const folk = (top, skin, hair, pants = "#22242c", s = 0.42) => avatar({ faceStyle: "classic", skin, hairKind: "neat", hair, top: { kind: "plain", c: top }, pants: { kind: "plain", c: pants }, scale: s });
+const WALKER = folk("#1f7a6a", "#e9bb92", "#1a1410", "#22242c", 0.3); SET.add(WALKER.root); const walkD = RT.driver();
+const R = 6 * 4 - 0.6 + 1.1 - 0.8;
+const RAIL = [["#c84a3a", "#8a5a3a", "#120c0a"], ["#8a1f3a", "#f3d9bf", "#4a3020", "#c8b48a"], ["#7a3ad8", "#d8b08a", "#d8d040", "#7a3ad8"], ["#1f7a6a", "#e9bb92", "#1a1410"], ["#3a3a44", "#8a5a3a", "#120c0a"]]
+  .map((c, i) => { const p = folk(c[0], c[1], c[2], c[3] ?? "#22242c", 1.2); SET.add(p.root); const a = Math.PI / 2 + (i - 2) * 0.12; return [p, Math.cos(a) * (R - 1.1), Math.sin(a) * (R - 1.1)]; });
+
+// ---------------- timeline ----------------
+const T_STOP = 7.8, T_TURN = 8.6, T_REVEAL = 9.55, SPD = 4.0, STEP = 0.62;
+const SHOTS = [
+  { t: 0, name: "wide", cam: [[9, 0.6, 26], [0, 12, 0], [7.5, 1.2, 22], [0, 13, 0]], fov: 50 },
+  { t: 2.1, name: "face", cam: [[4.2, 12.2, 15.5], [0, 15.4, 3], [3.4, 12.8, 13.5], [0, 15.6, 3]], fov: 40 },
+  { t: 3.4, name: "street", cam: [[2.6, 2.2, 21.4], [0.2, 1.8, 13.8], [1.8, 2.0, 20.0], [0.2, 1.75, 13.8]], fov: 46 },
+  { t: 4.64, name: "rail", cam: [[0.8, 0.8, R + 21], [0, 4.2, R - 4], [0.3, 0.6, R + 18.5], [0, 4.2, R - 4]], fov: 46 },
+  { t: 5.7, name: "stop", cam: [[-16, 1.5, 24], [0, 13, 0], [-13, 2, 20], [0, 13.5, 0]], fov: 50 },
+  { t: T_TURN, name: "lookback", cam: [[5, 10, 19], [0, 15, 2], [4, 11, 16], [0, 15.5, 2]], fov: 46 },
+  { t: T_REVEAL, name: "reveal", cam: [[-5, 20, -12], [4, 48, -150], [-4.4, 20.5, -15], [4, 52, -150]], fov: 44 },
+];
+const blinkZ = (t) => { const tt = Math.min(t, T_STOP); return -34 + tt * SPD - Math.max(0, tt - (T_STOP - 1.2)) ** 2 * 1.6; };
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--; const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t));
+  look(t > 5.7 ? DUSK : DAY);
+  const onSet = S.name === "street" || S.name === "rail", bz = blinkZ(t), walking = t < T_STOP;
+  BLINK.root.visible = !onSet; SET.visible = onSet;
+  const L = walking ? [{ clip: "Walking_C", time: t, weight: 1 }] : [{ clip: "Walking_C", time: T_STOP, weight: 1 - sm((t - T_STOP) / 0.4) }, { clip: "Idle", time: t - T_STOP, weight: sm((t - T_STOP) / 0.4) }];
+  RT.apply(BLINK, blinkD, L, { pos: [0, bz], yaw: 0, armSpread: 0.3 }); BLINK.root.scale.setScalar(SC); BLINK.root.position.y = BLINK.root.position.y * SC - 0.2;
+  BLINK.head.rotateY(sm((t - T_TURN) / 0.8) * 2.6);
+  BLINK.jaw.rotation.x = 0.35 + Math.sin(t * 3) * 0.05;
+  const blink = (c) => Math.max(0, 1 - Math.abs(t - c) / 0.12); if (BLINK.lid) BLINK.lid.rotation.x = 0.35 + 1.2 * Math.max(blink(2.62), blink(3.05));
+  BACKTOWN.rotation.z = walking ? Math.sin(t * Math.PI / STEP) * 0.03 : Math.sin((t - T_STOP) * 14) * 0.05 * Math.exp(-(t - T_STOP) * 3);
+  BIG.root.visible = t > T_REVEAL - 0.05;
+  if (BIG.root.visible) { RT.apply(BIG, bigD, [{ clip: "Idle", time: t, weight: 1 }], { pos: [6, -150], yaw: 0.15 }); BIG.root.scale.setScalar(BIGSC); BIG.root.position.y = BIG.root.position.y * BIGSC - 2; BIG.jaw.rotation.x = 0.5; }
+  // set: whole town rocks with the stride; walker on the path; people at the rail
+  if (onSet) { SET.rotation.z = Math.sin(t * Math.PI / STEP) * 0.02; SET.position.y = SETP[1] + Math.abs(Math.sin(t * Math.PI / STEP)) * 0.25;
+    pose(WALKER, { pos: [0.75, 16.6 - (t - 3.4) * 0.7], y: 0.2, ex: "smile" }, t); RT.apply(WALKER, walkD, [{ clip: "Walking_A", time: t, weight: 1 }], { pos: [0.75, 16.6 - (t - 3.4) * 0.7], yaw: Math.PI, y: 0.2 });
+    RAIL.forEach(([p, x, z], i) => pose(p, { pos: [x, z], y: 0.2, yaw: 0, ex: i === 2 ? "shock" : "neutral", look: Math.sin(t * 2 + i) * 0.3 }, t)); }
+  // dust: puffs at each footfall, a trailing cloud behind, haze around the giant
+  const em = [];
+  if (!onSet) {
+    em.push({ pos: (b) => [-2.2 + Math.sin(b * 9) * 0.5, -0.8, blinkZ(b) + 1], every: STEP, to: T_STOP, size: 5, spread: 5, rise: 0.9, life: 2.6, drift: [-1.2, -1.5] });
+    em.push({ pos: (b) => [2.2, -0.8, blinkZ(b + STEP / 2) + 1], every: STEP, from: STEP / 2, to: T_STOP, size: 5, spread: 5, rise: 0.9, life: 2.6, drift: [1.2, -1.5] });
+    em.push({ pos: (b) => [0, -0.8, blinkZ(b) - 6], every: 0.12, to: T_STOP, size: 7, spread: 10, rise: 0.6, life: 3, drift: [0, -2.5], alpha: 0.6 });
+    em.push({ pos: [0, -1, T_STOP * 0 + blinkZ(T_STOP)], every: 0.05, from: T_STOP, to: T_STOP + 0.3, size: 7, spread: 9, rise: 0.7, life: 2.5, drift: [0, 0] });
+    if (t > T_REVEAL - 0.1) em.push({ pos: [6, -1, -140], every: 0.08, from: T_REVEAL - 3, size: 40, spread: 70, rise: 0.4, life: 4, drift: [3, 0], alpha: 0.7 });
+  } else em.push({ pos: [-40, -1, -60].map((v, i) => v + SETP[i]), every: 0.15, size: 18, spread: 20, rise: 0.5, life: 5, drift: [3, 0], alpha: 0.6 });
+  dust.update(t, em);
+  // camera (shots on Blink follow him along z; set shots are relative to the set)
+  let cp = lerp3(S.cam[0], S.cam[2], k), cl = lerp3(S.cam[1], S.cam[3], k);
+  if (onSet) { cp = cp.map((v, i) => v + SETP[i]); cl = cl.map((v, i) => v + SETP[i]); }
+  else { cp[2] += bz; if (S.name !== "reveal") cl[2] += bz; }
+  const shake = !onSet && walking ? Math.abs(Math.sin(t * Math.PI / STEP)) ** 10 * 0.18 : (t > T_STOP && t < T_STOP + 0.45 ? Math.sin(t * 70) * 0.35 * (1 - (t - T_STOP) / 0.45) : 0);
+  cam.position.set(cp[0], cp[1] + shake, cp[2]); cam.lookAt(...cl); cam.fov = S.fov; cam.updateProjectionMatrix();
+  if (onSet) { sun.position.set(cl[0] + 20, cl[1] + 40, cl[2] + 40); shadowBox(20); }
+  else if (t > 5.7) { sun.position.set(cp[0] - 40, 35, cp[2] + 10); shadowBox(30); }
+  else { sun.position.set(cp[0] - 30, 60, cp[2] + 30); shadowBox(30); }
+  sun.target.position.set(cl[0], onSet ? cl[1] - 2 : 0, cl[2]);
+};
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+let WORDS = [];
+const caption = (t) => { const w = [...WORDS].reverse().find((x) => t >= x.s - 0.02); if (!w || t > w.e + 0.3) return; const txt = w.w.replace(/[.,!?]+$/, "").toUpperCase();
+  octx.save(); octx.translate(W / 2, H * 0.64); const p = Math.min(1, (t - w.s) / 0.07); octx.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+  octx.font = "96px Anton"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  octx.fillStyle = "rgba(20,16,30,0.85)"; octx.fillText(txt, 5, 7); octx.lineWidth = 9; octx.strokeStyle = "#141018"; octx.strokeText(txt, 0, 0); octx.fillStyle = "#ffffff"; octx.fillText(txt, 0, 0); octx.restore(); };
+window.render = (t) => { render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); caption(t);
+  const f = Math.min(1, t / 0.12, (DUR - t) / 0.35); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, f)})`; octx.fillRect(0, 0, W, H); } return true; };
+window.DUR = DUR;
+WORDS = await (await fetch("voice/words.json")).json();
+window.render(+(new URLSearchParams(location.search).get("t") ?? 1)); window.READY = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Dad's Autocorrect Moved Our Meeting to the Zoo</title>
+<style>
+  @font-face { font-family: "Rubik"; src: url("../roblox/fonts/rubik-latin-800-normal.woff2") format("woff2"); font-weight: 800; }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// "Dad's Autocorrect Moved Our Meeting to the Zoo" — full ~55 s vertical short, bright toy style.
+// Kit: ../kit (avatars, animals, world). render(t) is a pure function of time; ?t=seconds renders one frame.
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "../kit/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeAvatars } from "../kit/avatars.js";
+import { makeAnimals } from "../kit/animals.js";
+import { makeWorld } from "../kit/world.js";
+await document.fonts.load("800 80px Rubik", "Hello");
+
+const W = 1080, H = 1920, DUR = 55.6;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, W / H, 0.02, 900);
+const hemi = new THREE.HemisphereLight("#fff", "#888", 1); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff", 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 8; sun.shadow.blurSamples = 16; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 }); scene.add(sun, sun.target);
+const fill = new THREE.PointLight("#fff2e0", 0, 18, 1.2); scene.add(fill);
+scene.fog = new THREE.Fog("#fff", 500, 900);
+
+const WORLD = makeWorld(THREE), { avatar, pose, act, mix, sm } = makeAvatars(THREE), ZOO = makeAnimals(THREE);
+const SETS = { office: WORLD.office(), town: WORLD.town(), bedroom: WORLD.bedroom(), kitchen: WORLD.kitchen() };
+Object.values(SETS).forEach((s) => scene.add(s.group));
+const OFF = SETS.office, TOWN = SETS.town;
+const applySet = (key) => { const L = WORLD.LOOKS[key === "town" ? "toy" : "toyIndoor"];
+  scene.background = typeof L.bg === "string" ? new THREE.Color(L.bg) : L.bg;
+  if (L.fog) { scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2]; } else { scene.fog.near = 500; scene.fog.far = 900; }
+  sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; renderer.toneMappingExposure = L.exp;
+  fill.intensity = key === "town" ? 0 : 10; Object.entries(SETS).forEach(([k, s]) => (s.group.visible = k === key)); };
+const sunAt = (x, z) => { sun.position.set(x - 20, 40, z + 25); sun.target.position.set(x, 0, z); };
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 4, r);
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.5, ...o });
+const mk = (geo, mat, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+const canvasTex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const cl = (x) => Math.max(0, Math.min(1, x)), lerp = (a, b, k) => a + (b - a) * k, lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const backOut = (x) => { x = cl(x); const c = 1.7; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+
+// ---------------- cast ----------------
+const DADO = { skin: "#f1c7a3", hairKind: "neat", hair: "#4a3324", mustache: "#4a3324", brow: "#3a281c", scale: 1.04, pants: { kind: "slacks", c: "#3a5fa8" }, shoe: "#2a1c14", sole: "#1a120c" };
+const DAD = avatar({ ...DADO, top: { kind: "shirt", c: "#e8f0ff", front: "tie", tee: "#ff4f6d" } });
+const DADNT = avatar({ ...DADO, top: { kind: "shirt", c: "#e8f0ff" } });                                   // after the monkey takes the tie
+const MAX = avatar({ skin: "#e9bb92", hairKind: "spiky", hair: "#6a3a22", top: { kind: "dots", c: "#2f9bff" }, pants: { kind: "plain", c: "#f4f4f4" }, acc: ["cap"], capCol: "#ff4f4f", shoe: "#ff4f4f", sole: "#fff", scale: 0.85, freckles: true });
+const LILY = avatar({ skin: "#f6d6b8", hairKind: "bob", hair: "#6a3a22", top: { kind: "stars", c: "#b47cff", c2: "#ffe14a" }, pants: { kind: "stars", c: "#b47cff" }, shoe: "#ff8fc0", sole: "#ffffff", blush: true, scale: 0.78 });
+const MOM = avatar({ skin: "#f3d0b4", hairKind: "bob", hair: "#e0a040", hairHi: "#f6c870", top: { kind: "dots", c: "#ff7fae", c2: "#ffffff" }, pants: { kind: "plain", c: "#ffe9a8" }, shoe: "#ffffff", sole: "#ff7fae", blush: true });
+const BOSS = avatar({ skin: "#d8a27a", hairKind: "neat", hair: "#cfcfcf", hairGrey: "#e8e8e8", brow: "#9a9a9a", scale: 1.1, top: { kind: "plain", c: "#3a3f6a", front: "tie", tee: "#ffd23f" }, pants: { kind: "slacks", c: "#30345a" }, shoe: "#1a1a1a", sole: "#111" });
+const CO1 = avatar({ skin: "#b07a52", hairKind: "curly", hair: "#221a16", top: { kind: "knit", c: "#5ee0a0" }, pants: { kind: "slacks", c: "#2c2f36" } });
+const CO2 = avatar({ skin: "#f4d6bc", hairKind: "fluffy", hair: "#ffb347", hairHi: "#ffd08a", top: { kind: "stars", c: "#ff8fc0", c2: "#ffffff" }, pants: { kind: "plain", c: "#5a5fd8" } });
+const PEOPLE = [DAD, DADNT, MAX, LILY, MOM, BOSS, CO1, CO2]; PEOPLE.forEach((A) => scene.add(A.root));
+const ELE = [ZOO.elephant({ color: "#9fb4ff", hat: "#ff4f6d" }), ZOO.elephant({ color: "#b8a8ff", ear: "#ffc0dd" })]; ELE.forEach((e) => scene.add(e.root));
+const RHI = [ZOO.rhino({ color: "#8f9fd0", tie: "#ff4f6d", glasses: true }), ZOO.rhino({ color: "#a88fc8" }), ZOO.rhino({ color: "#7fb0c0", tie: "#3fb6ff" })]; RHI.forEach((r) => scene.add(r.root));
+const MONK = []; for (let i = 0; i < 34; i++) { const m = ZOO.monkey(); scene.add(m.root); MONK.push(m); }
+const TIEMONK = ZOO.monkey({ tie: "#ff4f6d", shades: true }); scene.add(TIEMONK.root);
+const CUPS = MONK.slice(0, 3).map((m) => { const c = mk(new THREE.CylinderGeometry(0.11, 0.09, 0.24, 16), std({ color: "#ffffff" }), m.arms[1]); c.position.set(0, -1.02, 0.12);
+  const lid = mk(new THREE.CylinderGeometry(0.115, 0.115, 0.05, 16), std({ color: "#6a3f22" }), c); lid.position.y = 0.13; const band = mk(new THREE.CylinderGeometry(0.112, 0.1, 0.08, 16), std({ color: "#3fb6ff" }), c); return c; });
+const BAG = (() => { const b = mk(new THREE.SphereGeometry(0.3, 16, 12), std({ color: "#c9a36a", roughness: 0.8 }), MONK[4].arms[1]); b.position.set(0, -1.2, 0.1);
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(64, 64, (g) => { g.font = "800 52px Rubik"; g.fillStyle = "#2f8a3a"; g.textAlign = "center"; g.fillText("$", 32, 50); }) })); lab.position.set(0, 0, 0.31); b.add(lab); return b; })();
+const CARS = ["#ff4f6d", "#3fb6ff", "#ffd23f"].map((c) => { const car = ZOO.car(c); scene.add(car); return car; });
+
+// ---------------- extra props in the town: bank, café, mom's house (all past the last row of houses) ----------------
+const BANK = new THREE.Group(); TOWN.group.add(BANK); BANK.position.set(13, 0, -160); BANK.rotation.y = -Math.PI / 2;
+{ const stone = std({ color: "#f4efe6", roughness: 0.6 }); mk(rbox(9, 5.5, 6, 0.1), stone, BANK).position.y = 2.75;
+  const ped = new THREE.Shape(); ped.moveTo(-5, 0); ped.lineTo(0, 1.8); ped.lineTo(5, 0); ped.closePath(); const pm = mk(new THREE.ExtrudeGeometry(ped, { depth: 7, bevelEnabled: false }), std({ color: "#ffd23f" }), BANK); pm.position.set(0, 5.5, -3.5);
+  for (let i = 0; i < 5; i++) mk(new THREE.CylinderGeometry(0.28, 0.32, 5, 18), std({ color: "#ffffff" }), BANK).position.set(-3.6 + i * 1.8, 2.5, 3.4);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), std({ map: canvasTex(512, 128, (g, w, h) => { g.fillStyle = "#2f8a5a"; g.beginPath(); g.roundRect(0, 0, w, h, 24); g.fill(); g.fillStyle = "#fff"; g.font = "800 92px Rubik"; g.textAlign = "center"; g.fillText("BANK $", w / 2, 96); }) }));
+  sign.position.set(0, 6.15, 3.56); sign.scale.setScalar(0.8); BANK.add(sign); mk(rbox(1.8, 2.6, 0.2, 0.05), std({ color: "#3f6fd8" }), BANK).position.set(0, 1.3, 3.05); }
+const CAFE = new THREE.Group(); TOWN.group.add(CAFE); CAFE.position.set(-9.5, 0, -160);
+{ const tableTop = mk(new THREE.CylinderGeometry(1.0, 1.0, 0.1, 28), std({ color: "#ffffff" }), CAFE); tableTop.position.y = 1.3; mk(new THREE.CylinderGeometry(0.08, 0.08, 1.3, 10), std({ color: "#8a8f98" }), CAFE).position.y = 0.65;
+  const pole = mk(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 8), std({ color: "#8a8f98" }), CAFE); pole.position.y = 2.6;
+  const umb = mk(new THREE.ConeGeometry(2.2, 0.8, 12, 1, true), std({ color: "#ff8fc0", side: THREE.DoubleSide }), CAFE); umb.position.y = 4.0;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), std({ map: canvasTex(512, 144, (g, w, h) => { g.fillStyle = "#6a3f22"; g.beginPath(); g.roundRect(0, 0, w, h, 24); g.fill(); g.fillStyle = "#ffd23f"; g.font = "800 90px Rubik"; g.textAlign = "center"; g.fillText("COFFEE", w / 2, 108); }) }));
+  sign.position.set(0, 3.2, -2.6); CAFE.add(sign); mk(new THREE.BoxGeometry(0.1, 3.2, 0.1), std({ color: "#8a8f98" }), CAFE).position.set(-1.5, 1.6, -2.6); mk(new THREE.BoxGeometry(0.1, 3.2, 0.1), std({ color: "#8a8f98" }), CAFE).position.set(1.5, 1.6, -2.6); }
+const MOMHOUSE = WORLD.house(7, 4.6, 6, "#ffb0d0", "#e0457a", "#ffffff", "#ffd23f"); TOWN.group.add(MOMHOUSE); MOMHOUSE.position.set(-13, 0, -150); MOMHOUSE.rotation.y = Math.PI / 2;
+const MOMBALLOONS = new THREE.Group(); MOMHOUSE.add(MOMBALLOONS);
+["#ff4f6d", "#ffd23f", "#3fb6ff", "#b06cff", "#5ee05a", "#ff8a3a"].forEach((c, i) => { WORLD.balloon(MOMBALLOONS, -2 + (i % 3) * 2, 8.6 + (i > 2 ? 1 : 0), -1 + (i > 2 ? 1.5 : 0), c); });
+MOM.root.removeFromParent(); MOMHOUSE.add(MOM.root);
+// home kitchen laptop for the ending
+const LAPTOP = new THREE.Group(); SETS.kitchen.group.add(LAPTOP); LAPTOP.position.set(0, 1.64, 0.9); LAPTOP.rotation.y = Math.PI;
+{ mk(rbox(1.3, 0.05, 0.9, 0.02), std({ color: "#c8ccd4", metalness: 0.6, roughness: 0.3 }), LAPTOP); const lid = new THREE.Group(); lid.position.set(0, 0.03, -0.44); LAPTOP.add(lid);
+  mk(rbox(1.3, 0.85, 0.04, 0.02), std({ color: "#c8ccd4", metalness: 0.6, roughness: 0.3 }), lid).position.set(0, 0.43, 0); lid.rotation.x = -0.25;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(480, 300, (g, w, h) => { g.fillStyle = "#20263a"; g.fillRect(0, 0, w, h);
+    const tiles = [["#ff7fae", "Mom"], ["#b47cff", "Lily"], ["#2f9bff", "Max"], ["#ffd23f", "Dad"]]; tiles.forEach(([c, n], i) => { const x = (i % 2) * 240 + 8, y = Math.floor(i / 2) * 150 + 8; g.fillStyle = c; g.beginPath(); g.roundRect(x, y, 224, 134, 14); g.fill();
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 112, y + 58, 34, 0, 7); g.fill(); g.fillStyle = "#222"; g.beginPath(); g.arc(x + 100, y + 52, 5, 0, 7); g.arc(x + 124, y + 52, 5, 0, 7); g.fill(); g.font = "800 22px Rubik"; g.fillText(n, x + 12, y + 124); }); }) }));
+  scr.position.set(0, 0.43, 0.025); lid.add(scr); }
+
+// ---------------- the phone (screen canvas re-drawn each frame) ----------------
+const SW = 560, SH = 1154, SCR = document.createElement("canvas"); SCR.width = SW; SCR.height = SH;
+const sg = SCR.getContext("2d"), screenTex = new THREE.CanvasTexture(SCR); screenTex.colorSpace = THREE.SRGBColorSpace; screenTex.anisotropy = 8;
+const F = (px, w = 800) => `${w} ${px}px Rubik, "Noto Color Emoji", sans-serif`;
+const KEYS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const keyPos = (ch) => { ch = (ch ?? "a").toLowerCase(); if (ch === " ") return [SW / 2, SH - 60];
+  for (let r = 0; r < 3; r++) { const i = KEYS[r].indexOf(ch); if (i >= 0) { const kw = SW / 10, off = r * kw * 0.5; return [off + kw * i + kw / 2, SH - 400 + 30 + r * 92 + 40]; } } return [SW - 60, SH - 60]; };
+const bubble = (x, y, w, h, col, mine) => { sg.fillStyle = col; sg.beginPath(); sg.roundRect(x, y, w, h, 30); sg.fill();
+  sg.beginPath(); if (mine) { sg.moveTo(x + w - 26, y + h - 6); sg.lineTo(x + w + 10, y + h + 4); sg.lineTo(x + w - 4, y + h - 30); } else { sg.moveTo(x + 26, y + h - 6); sg.lineTo(x - 10, y + h + 4); sg.lineTo(x + 4, y + h - 30); } sg.fill(); };
+const their = (y, name, nameCol, text, a = 1, big = false) => { sg.globalAlpha = Math.min(1, a); const k = Math.min(1, a), lift = (1 - k) * 40; y += lift;
+  sg.font = F(22, 700); sg.fillStyle = nameCol; sg.fillText(name, 92, y); sg.font = F(big ? 38 : 30, 700); const w = Math.min(SW - 130, sg.measureText(text).width + 44), hh = big ? 80 : 66;
+  sg.fillStyle = nameCol; sg.beginPath(); sg.arc(52, y + 46, 26, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.font = F(26); sg.textAlign = "center"; sg.fillText(name[0], 52, y + 56); sg.textAlign = "left";
+  bubble(84, y + 12, w, hh, "#ffffff", false); sg.fillStyle = "#1c1e22"; sg.font = F(big ? 38 : 30, 700); sg.fillText(text, 106, y + (big ? 64 : 56)); sg.globalAlpha = 1; return y - lift + hh + 38; };
+const mine = (y, l1, l2, a = 1, special) => { const k = Math.min(1, a), lift = (1 - sm(k)) * 120; sg.save(); sg.translate(0, lift); sg.globalAlpha = Math.min(1, k * 2);
+  sg.font = F(32, 700); const bw = Math.max(sg.measureText(l1).width, sg.measureText(l2 ?? "").width) + 52, bh = l2 ? 120 : 76, bx = SW - 34 - bw; bubble(bx, y, bw, bh, "#2f7dd6", true);
+  sg.fillStyle = "#fff"; if (special) special(bx, y); else sg.fillText(l1, bx + 24, y + 50); if (l2) sg.fillText(l2, bx + 24, y + 94); sg.restore(); return y + bh + 30; };
+const header = (title = "Family", sub = "Mom, Dad, Lily, you") => {
+  sg.fillStyle = "#1c1e22"; sg.font = F(26, 700); sg.fillText(title === "Family" ? "8:47" : "9:41", 34, 40); sg.fillRect(SW - 74, 20, 44, 22); sg.fillStyle = "#3fb24a"; sg.fillRect(SW - 71, 23, 30, 16);
+  sg.fillStyle = "#ffffff"; sg.fillRect(0, 56, SW, 104); sg.fillStyle = "rgba(0,0,0,0.08)"; sg.fillRect(0, 160, SW, 2);
+  sg.strokeStyle = "#2f7dd6"; sg.lineWidth = 6; sg.lineCap = "round"; sg.beginPath(); sg.moveTo(40, 92); sg.lineTo(24, 108); sg.lineTo(40, 124); sg.stroke();
+  sg.fillStyle = "#ffb347"; sg.beginPath(); sg.arc(98, 108, 34, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.beginPath(); sg.moveTo(78, 108); sg.lineTo(98, 90); sg.lineTo(118, 108); sg.lineTo(112, 108); sg.lineTo(112, 126); sg.lineTo(84, 126); sg.lineTo(84, 108); sg.fill();
+  sg.fillStyle = "#1c1e22"; sg.font = F(34); sg.fillText(title, 148, 104); sg.fillStyle = "#7a808a"; sg.font = F(22, 600); sg.fillText(sub, 148, 134); };
+const inputBar = (bottom, draft, t, hint = "Message", counter) => {
+  sg.fillStyle = "#ffffff"; sg.fillRect(0, bottom, SW, 92); sg.fillStyle = "#f0f2f5"; sg.beginPath(); sg.roundRect(20, bottom + 16, SW - 120, 60, 30); sg.fill();
+  sg.font = F(24, 600); sg.fillStyle = draft ? "#1c1e22" : "#9aa0aa"; let dt = draft || hint; while (sg.measureText(dt).width > SW - 170) dt = dt.slice(1);
+  sg.fillText(dt, 42, bottom + 54); if (draft && Math.floor(t * 3) % 2 === 0) { sg.fillStyle = "#2f7dd6"; sg.fillRect(44 + sg.measureText(dt).width, bottom + 30, 3, 32); }
+  sg.fillStyle = "#2f7dd6"; sg.beginPath(); sg.arc(SW - 52, bottom + 46, 30, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.beginPath(); sg.moveTo(SW - 64, bottom + 34); sg.lineTo(SW - 38, bottom + 46); sg.lineTo(SW - 64, bottom + 58); sg.fill();
+  if (counter) { sg.fillStyle = "#ff4f4f"; sg.beginPath(); sg.roundRect(SW / 2 - 110, bottom - 50, 220, 42, 21); sg.fill(); sg.fillStyle = "#fff"; sg.font = F(22, 800); sg.textAlign = "center"; sg.fillText(counter, SW / 2, bottom - 21); sg.textAlign = "left"; } };
+const keyboard = (cur) => { sg.fillStyle = "#d3d7dd"; sg.fillRect(0, SH - 400, SW, 400); const hot = cur ? keyPos(cur) : null;
+  KEYS.forEach((row, r) => { const kw = SW / 10, off = r * kw * 0.5; [...row].forEach((ch, i) => { const x = off + kw * i + 4, y2 = SH - 400 + 30 + r * 92;
+    const isHot = hot && Math.abs(hot[0] - (x - 4 + kw / 2)) < 1 && Math.abs(hot[1] - (y2 + 40)) < 1;
+    sg.fillStyle = isHot ? "#9fb8d8" : "#ffffff"; sg.beginPath(); sg.roundRect(x, y2, kw - 8, 80, 10); sg.fill(); sg.fillStyle = "#1c1e22"; sg.font = F(30, 600); sg.textAlign = "center"; sg.fillText(ch, x + kw / 2 - 4, y2 + 52); sg.textAlign = "left"; }); });
+  sg.fillStyle = cur === " " ? "#9fb8d8" : "#ffffff"; sg.beginPath(); sg.roundRect(SW / 2 - 150, SH - 96, 300, 72, 10); sg.fill(); };
+const DRAFT1 = "Meeting at nine. Don't be late.", DRAFT2 = "Meeting at home, online.";
+const zooWord = (bx, by, st) => { sg.font = F(32, 700); const l1 = "Meeting at ", w1 = sg.measureText(l1).width; sg.fillText(l1, bx + 24, by + 50); const wx = bx + 24 + w1, wy = by + 50;
+  if (!st.zoo) { if (st.glitch > 0) { const j = (Math.sin(st.t * 97) * 0.5 + 0.5) * 10 * st.glitch; sg.fillStyle = "rgba(255,40,80,0.9)"; sg.fillText("nine.", wx - j, wy); sg.fillStyle = "rgba(40,240,255,0.9)"; sg.fillText("nine.", wx + j, wy + 2); }
+    sg.fillStyle = "#ffffff"; sg.fillText("nine.", wx, wy);
+    if (st.glitch > 0.2) for (let i = 0; i < 6; i++) { const r = Math.sin(st.t * 53 + i * 7.1) * 0.5 + 0.5; sg.fillStyle = i % 2 ? "rgba(255,255,255,0.8)" : "rgba(10,20,60,0.8)"; sg.fillRect(wx - 10 + r * 80, wy - 34 + (i * 9) % 40, 20 + r * 50, 5 + (i % 3) * 3); } }
+  else { const p = 1 + 0.35 * Math.exp(-st.zooAge * 7) * Math.cos(st.zooAge * 30); sg.save(); sg.translate(wx + 46, wy - 12); sg.scale(p, p); sg.font = F(40); sg.textAlign = "center"; sg.lineJoin = "round"; sg.lineWidth = 8; sg.strokeStyle = "#101010"; sg.strokeText("ZOO.", 0, 14); sg.fillStyle = "#ffd23f"; sg.fillText("ZOO.", 0, 14); sg.restore(); }
+  sg.fillStyle = "#fff"; };
+/** modes: "family" (test opening), "alert" (mayor), "fix" (final text), "buzz" (lock screen notification), "dinner" (mom's text) */
+const drawPhone = (st) => {
+  sg.textBaseline = "alphabetic"; sg.textAlign = "left";
+  if (st.mode === "alert" || st.mode === "buzz") {
+    const gr = sg.createLinearGradient(0, 0, 0, SH); gr.addColorStop(0, "#7a5ad8"); gr.addColorStop(1, "#ff8fc0"); sg.fillStyle = gr; sg.fillRect(0, 0, SW, SH);
+    sg.fillStyle = "#fff"; sg.textAlign = "center"; sg.font = F(130, 800); sg.fillText(st.mode === "alert" ? "9:41" : "6:30", SW / 2, 260); sg.font = F(28, 700); sg.fillText(st.mode === "alert" ? "Tuesday, emergency mode" : "Tuesday", SW / 2, 306); sg.textAlign = "left";
+    const a = cl(st.age / 0.25), y = 380 + (1 - sm(a)) * -200;
+    if (st.mode === "alert") { const blink = Math.sin(st.t * 14) > 0;
+      sg.fillStyle = "#ffffff"; sg.beginPath(); sg.roundRect(28, y, SW - 56, 300, 30); sg.fill(); sg.fillStyle = blink ? "#ff2f4f" : "#e0203a"; sg.beginPath(); sg.roundRect(28, y, SW - 56, 84, [30, 30, 0, 0]); sg.fill();
+      sg.fillStyle = "#fff"; sg.font = F(34, 800); sg.fillText("⚠ EMERGENCY ALERT", 56, y + 56); sg.fillStyle = "#1c1e22"; sg.font = F(26, 700); sg.fillText("From: The Mayor", 56, y + 132);
+      sg.font = F(44, 800); sg.fillText("Stay in your", 56, y + 196); sg.fillText("homes.", 56, y + 250); }
+    else { sg.fillStyle = "rgba(255,255,255,0.92)"; sg.beginPath(); sg.roundRect(28, y, SW - 56, 150, 30); sg.fill(); sg.fillStyle = "#3fa86a"; sg.beginPath(); sg.arc(84, y + 75, 34, 0, 7); sg.fill();
+      sg.fillStyle = "#fff"; sg.font = F(32); sg.textAlign = "center"; sg.fillText("M", 84, y + 87); sg.textAlign = "left"; sg.fillStyle = "#1c1e22"; sg.font = F(28, 800); sg.fillText("Mom", 136, y + 62); sg.font = F(28, 600); sg.fillText("Dinner is ready. 🍝", 136, y + 106); }
+    screenTex.needsUpdate = true; return; }
+  sg.fillStyle = "#eef1f5"; sg.fillRect(0, 0, SW, SH); header();
+  const kb = !!st.kb, bottom = kb ? SH - 400 - 92 : SH - 92; let y = 196;
+  if (st.mode === "family") {
+    y = their(y, "Lily", "#e0559a", "who ate my yogurt"); y = their(y, "Mom", "#3fa86a", "not me");
+    if (st.sentAge >= 0) { y = mine(y + 10, null, "Don't be late.", st.sentAge / 0.25, (bx, by) => zooWord(bx, by, st));
+      sg.fillStyle = "#7a808a"; sg.font = F(20, 600); sg.textAlign = "right"; sg.fillText(st.zoo ? "Edited by autocorrect" : "Delivered", SW - 40, y + 4); sg.textAlign = "left";
+      if (st.zoo) { const a = Math.min(1, st.zooAge / 0.15); sg.globalAlpha = a; sg.fillStyle = "#1c1e22"; sg.beginPath(); sg.roundRect(SW - 400, y - 216, 366, 52, 26); sg.fill(); sg.fillStyle = "#fff"; sg.font = F(24, 700); sg.fillText("Autocorrect:  nine  →  ZOO", SW - 380, y - 182); sg.globalAlpha = 1; }
+      y += 30; if (st.r1 >= 0) y = their(y, "Mom", "#3fa86a", "ok!", st.r1 / 0.2); if (st.r2 >= 0) y = their(y, "Lily", "#e0559a", "dad we're a family", st.r2 / 0.2); }
+    inputBar(bottom, st.sentAge >= 0 ? "" : DRAFT1.slice(0, Math.floor(st.typed * DRAFT1.length)), st.t);
+    if (kb) keyboard(st.sentAge >= 0 ? null : DRAFT1[Math.floor(st.typed * DRAFT1.length) - 1]);
+  } else if (st.mode === "fix") {
+    y = mine(y, "Meeting at ZOO.", "Don't be late.", 1); y = their(y, "Lily", "#e0559a", "🐒🐒🐒🐒🐒🐒 x40", 1); y = their(y, "Mom", "#3fa86a", "help the house is flying", 1);
+    if (st.sentAge >= 0) { y = mine(y + 6, DRAFT2, null, st.sentAge / 0.25); sg.fillStyle = "#3fb24a"; sg.font = F(22, 800); sg.textAlign = "right"; sg.fillText("✓ Delivered", SW - 40, y + 2); sg.textAlign = "left"; }
+    const d = st.sentAge >= 0 ? "" : DRAFT2.slice(0, Math.floor(st.typed * DRAFT2.length)); inputBar(bottom, d, st.t, "Message", st.sentAge >= 0 ? "0 texts left" : "1 text left");
+    if (kb) keyboard(st.sentAge >= 0 ? null : DRAFT2[Math.floor(st.typed * DRAFT2.length) - 1]);
+  } else if (st.mode === "dinner") {
+    y = mine(y, DRAFT2, null, 1); y = their(y, "Dad", "#2f7dd6", "Finally, a normal meeting.", 1);
+    if (st.age >= 0) y = their(y + 10, "Mom", "#3fa86a", "Dinner is ready. 🍝", st.age / 0.25, true);
+    inputBar(bottom, "", st.t);
+  }
+  if (st.glitch > 0.4 && !st.zoo) for (let i = 0; i < 5; i++) { const yy = ((Math.sin(st.t * 31 + i * 3.3) * 0.5 + 0.5) * SH) | 0, hh = 10 + i * 6; sg.drawImage(SCR, 0, yy, SW, hh, (Math.sin(st.t * 77 + i) * 30) | 0, yy, SW, hh); }
+  screenTex.needsUpdate = true;
+};
+const RIG = new THREE.Group(); scene.add(RIG); const PHONE = new THREE.Group(); RIG.add(PHONE);
+{ const body = new THREE.Mesh(rbox(0.72, 1.46, 0.09, 0.09), std({ color: "#ff8fc0", roughness: 0.3, metalness: 0.2 })); body.castShadow = true; PHONE.add(body);
+  const bez = new THREE.Mesh(rbox(0.69, 1.43, 0.092, 0.08), std({ color: "#16181d", roughness: 0.3 })); PHONE.add(bez);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.36), new THREE.MeshBasicMaterial({ map: screenTex, color: "#dcdcdc", toneMapped: false })); scr.position.z = 0.048; PHONE.add(scr);
+  const notch = new THREE.Mesh(rbox(0.16, 0.035, 0.01, 0.015), std({ color: "#000" })); notch.position.set(0, 0.645, 0.05); PHONE.add(notch); }
+const skinM = std({ color: "#f1c7a3", roughness: 0.55 }), cuffM = std({ color: "#e8f0ff", roughness: 0.9 });
+const HANDS = [-1, 1].map((s) => { const h = new THREE.Group(); RIG.add(h);
+  const palm = new THREE.Mesh(rbox(0.24, 0.5, 0.26, 0.08), skinM); palm.position.set(s * 0.39, -0.36, -0.07); palm.castShadow = true; h.add(palm);
+  const cuff = new THREE.Mesh(rbox(0.38, 0.5, 0.38, 0.06), cuffM); cuff.position.set(s * 0.46, -0.82, -0.2); cuff.rotation.x = 0.5; h.add(cuff);
+  const thumb = new THREE.Mesh(rbox(0.11, 0.28, 0.11, 0.05), skinM); thumb.castShadow = true; h.add(thumb); h.userData.thumb = thumb; return h; });
+const thumbTo = (h, s, px, py, press) => { const x = (px / SW - 0.5) * 0.66, y = (0.5 - py / SH) * 1.36; h.userData.thumb.position.set(x + s * 0.03, y - 0.13, 0.1 - press * 0.035); h.userData.thumb.rotation.set(0.2, 0, s * -0.5); };
+const handsFor = (who) => { const dad = who === "dad"; skinM.color.set(dad ? "#f1c7a3" : "#e9bb92"); cuffM.color.set(dad ? "#e8f0ff" : "#2f9bff"); };
+/** phone in hands at a world anchor; typing: {text, t0, t1, sendT} */
+const phoneRig = (t, anchor, typing, shakeAmt = 0) => {
+  RIG.visible = true; RIG.position.set(anchor[0] + Math.sin(t * 37) * shakeAmt, anchor[1] + Math.sin(t * 1.3) * 0.006 + Math.cos(t * 41) * shakeAmt, anchor[2]); RIG.rotation.set(-0.12 + Math.sin(t * 0.9) * 0.01, Math.sin(t * 0.7) * 0.015, Math.sin(t * 29) * shakeAmt * 2);
+  HANDS.forEach((h, i) => { const s = i ? 1 : -1; h.visible = true;
+    if (typing && t >= typing.t0 && t < typing.t1) { const n = Math.floor(((t - typing.t0) / (typing.t1 - typing.t0)) * typing.text.length), [kx, ky] = keyPos(typing.text[Math.max(0, n - 1)]);
+      if ((kx > SW / 2) === (s > 0)) thumbTo(h, s, kx, ky, Math.max(0, Math.sin(t * (typing.rate ?? 40)))); else thumbTo(h, s, s < 0 ? 70 : SW - 70, SH - 120, 0); }
+    else if (typing && t > typing.sendT - 0.25 && t < typing.sendT + 0.1 && s > 0) thumbTo(h, s, SW - 52, SH - 400 - 46, Math.max(0, Math.sin((t - typing.sendT + 0.25) * 18)));
+    else thumbTo(h, s, s < 0 ? 70 : SW - 70, SH - 120, 0); }); };
+
+// ---------------- 2D overlay FX: speech bubbles over heads, Zzz, sparkles, poof clouds ----------------
+const v3 = new THREE.Vector3(), toScreen = (p) => { v3.set(...p).project(cam); return [(v3.x * 0.5 + 0.5) * W, (-v3.y * 0.5 + 0.5) * H, v3.z]; };
+const OVER = [];  // queued per frame: { kind, ... }
+const drawBubble2D = (text, p, age, size = 62) => { if (age < 0) return; const [x, y] = toScreen(p), k = cl(age / 0.12), pop = age < 0.3 ? 1 + 0.22 * Math.sin((age / 0.3) * Math.PI) : 1;
+  octx.save(); octx.translate(x, y); octx.scale(pop * k, pop * k); octx.font = `800 ${size}px Rubik, "Noto Color Emoji"`; const w = octx.measureText(text).width + 70, h = size * 1.75;
+  octx.fillStyle = "rgba(0,0,0,0.18)"; octx.beginPath(); octx.roundRect(-w / 2 + 6, -h - 22 + 8, w, h, h / 2.4); octx.fill();
+  octx.fillStyle = "#fff"; octx.beginPath(); octx.roundRect(-w / 2, -h - 22, w, h, h / 2.4); octx.fill(); octx.beginPath(); octx.moveTo(-18, -24); octx.lineTo(0, 4); octx.lineTo(18, -24); octx.fill();
+  octx.fillStyle = "#1c1e22"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.fillText(text, 0, -h / 2 - 20); octx.restore(); };
+const drawZzz = (p, t, ph = 0) => { const [x, y] = toScreen(p); octx.save(); octx.textAlign = "center"; octx.lineJoin = "round";
+  for (let i = 0; i < 3; i++) { const u = ((t * 0.8 + i / 3 + ph) % 1); octx.globalAlpha = Math.sin(u * Math.PI); octx.font = `800 ${46 + i * 14}px Rubik`; octx.lineWidth = 10; octx.strokeStyle = "#1c1e22";
+    octx.strokeText("Z", x + 30 + u * 60, y - u * 140); octx.fillStyle = "#9fd8ff"; octx.fillText("Z", x + 30 + u * 60, y - u * 140); } octx.restore(); };
+const drawSparkles = (p, age, n = 14, spread = 260, life = 0.9) => { if (age < 0 || age > life) return; const [x, y] = toScreen(p), k = age / life;
+  octx.save(); octx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < n; i++) { const a = hash(i * 3.3) * Math.PI * 2, r = spread * (0.4 + hash(i) * 0.6) * Math.sqrt(k), sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r, s = 26 * Math.sin(k * Math.PI) * (0.6 + hash(i + 9) * 0.7);
+    octx.fillStyle = ["#fff6a0", "#ffffff", "#9fe8ff", "#ffb0e0"][i % 4]; octx.beginPath(); for (let j = 0; j < 8; j++) { const aa = (j / 8) * Math.PI * 2, rr = j % 2 ? s * 0.3 : s; octx.lineTo(sx + Math.cos(aa) * rr, sy + Math.sin(aa) * rr); } octx.fill(); }
+  octx.restore(); };
+const drawPoof = (p, age, size = 1) => { if (age < 0 || age > 0.7) return; const [x, y] = toScreen(p), k = age / 0.7;
+  octx.save(); octx.globalAlpha = 1 - k; octx.fillStyle = "#ffffff";
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, r = 120 * size * sm(k * 1.4); octx.beginPath(); octx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, (70 - 40 * k) * size, 0, 7); octx.fill(); }
+  octx.beginPath(); octx.arc(x, y, 110 * size * (1 - k * 0.6), 0, 7); octx.fill(); octx.restore(); };
+
+// ---------------- shots (timed to voice/lines.json) ----------------
+const T = { send1: 3.35, r1: 4.3, r2: 4.75, gl0: 7.55, zoo: 8.35, nine: 9.5, doors: 10.4, boss: 15.0, sleep: 17.1, monkeys: 21.4, steal: 28.9, alert: 31.85, lift: 34.9, send2: 41.95, vanish: 42.9, sit: 46.0, finally: 46.9, buzz: 49.85, dinner: 51.5, black: 54.6 };
+const SHOTS = [
+  { t: 0, set: "office", cam: [[0.55, 2.55, 6.0], [0.3, 2.0, 3.2], [0.4, 2.45, 5.5], [0.3, 2.05, 3.2]], fov: 40, run: "type1" },
+  { t: 3.1, set: "office", cam: [[0.3, 2.35, 5.05], [0.3, 2.25, 3.2], [0.3, 2.33, 4.85], [0.3, 2.27, 3.2]], fov: 40, run: "chat1" },
+  { t: 5.0, set: "office", cam: [[1.6, 3.1, 4.6], [0.0, 2.55, -1.6], [1.2, 3.0, 3.9], [0.0, 2.6, -1.6]], fov: 40, run: "dadwatch" },
+  { t: 6.75, set: "office", cam: [[0.3, 2.3, 5.0], [0.3, 2.25, 3.2], [0.3, 2.4, 4.55], [0.3, 2.38, 3.2]], fov: 40, run: "glitch" },
+  { t: 9.3, set: "office", cam: [[2.8, 3.8, -0.9], [-8.5, 2.6, -0.4], [1.6, 3.6, -0.7], [-8.5, 2.5, -0.2]], fov: 50, run: "elephants" },
+  { t: 12.25, set: "office", cam: [[7.0, 3.5, 3.8], [5.6, 2.0, -4.2], [6.8, 3.3, 3.0], [5.6, 2.0, -4.2]], fov: 44, run: "rhinos" },
+  { t: 14.15, set: "office", cam: [[2.8, 3.4, 5.0], [0.6, 3.0, -0.8], [2.3, 3.4, 4.2], [0.6, 3.1, -0.8]], fov: 46, run: "boss" },
+  { t: 16.8, set: "office", cam: [[0.0, 4.4, 8.6], [-1.0, 2.4, -1.0], [0.0, 4.6, 8.0], [-1.0, 2.4, -1.0]], fov: 50, run: "sleep" },
+  { t: 19.2, set: "bedroom", cam: [[1.2, 2.6, 6.6], [0.0, 2.1, 0.6], [0.7, 2.5, 5.7], [0.0, 2.15, 0.6]], fov: 42, run: "lily" },
+  { t: 21.2, set: "town", cam: [[1.5, 1.6, 12.0], [0, 2.4, -10], [0.8, 1.4, 9.0], [0, 2.2, -10]], fov: 48, run: "pour" },
+  { t: 23.4, set: "town", cam: [[7.0, 2.2, -12.0], [0, 1.4, -20], [6.0, 2.0, -15.0], [0, 1.4, -22]], fov: 46, run: "cars" },
+  { t: 24.95, set: "town", cam: [[1.2, 3.4, -146.5], [11, 2.8, -160], [2.0, 3.2, -148.0], [11, 2.9, -160]], fov: 48, run: "bank" },
+  { t: 26.25, set: "town", cam: [[-6.6, 2.6, -153.6], [-9.5, 1.9, -160.6], [-7.2, 2.5, -154.6], [-9.5, 1.9, -160.6]], fov: 44, run: "cafe" },
+  { t: 27.95, set: "town", cam: [[4.6, 3.0, -4.6], [5.6, 2.2, -12.5], [4.8, 2.8, -5.6], [5.6, 2.1, -12.5]], fov: 46, run: "tie" },
+  { t: 31.65, set: "bedroom", cam: [[0.2, 2.35, 4.8], [0.2, 2.25, 3.0], [0.2, 2.35, 4.45], [0.2, 2.28, 3.0]], fov: 40, run: "alert" },
+  { t: 34.05, set: "town", cam: [[4.0, 2.0, -136.0], [-12.0, 5.0, -150], [3.2, 1.8, -140.0], [-12.0, 8.5, -150]], fov: 50, run: "lift" },
+  { t: 36.45, set: "bedroom", cam: [[1.3, 2.7, 5.9], [0.0, 2.2, 0.6], [0.8, 2.6, 5.0], [0.0, 2.25, 0.6]], fov: 40, run: "max" },
+  { t: 38.45, set: "bedroom", cam: [[0.2, 2.35, 5.0], [0.2, 2.25, 3.0], [0.2, 2.3, 4.55], [0.2, 2.27, 3.0]], fov: 40, run: "type2" },
+  { t: 42.6, set: "town", cam: [[1.0, 2.6, 10.0], [0, 2.4, -6], [0.6, 2.4, 9.0], [0, 2.4, -6]], fov: 48, run: "vanish" },
+  { t: 43.85, set: "town", cam: [[0.0, 2.0, 7.0], [0, 2.0, -2], [0.0, 1.9, 6.2], [0, 1.9, -2]], fov: 46, run: "goodbye" },
+  { t: 45.6, set: "kitchen", cam: [[1.4, 3.0, 5.4], [0, 2.4, -1.4], [0.8, 2.8, 4.4], [0, 2.4, -1.4]], fov: 44, run: "home" },
+  { t: 49.7, set: "kitchen", cam: [[-0.6, 3.6, 2.7], [-1.3, 1.6, 1.1], [-0.8, 3.2, 2.3], [-1.3, 1.6, 1.1]], fov: 40, run: "buzz" },
+  { t: 51.35, set: "bedroom", cam: [[0.2, 2.3, 4.6], [0.2, 2.28, 3.0], [0.2, 2.3, 4.3], [0.2, 2.28, 3.0]], fov: 40, run: "dinner" },
+];
+const focus = new THREE.Vector3(); let aperture = 0.005, bloomBoost = 0;
+const hideAll = () => { PEOPLE.forEach((A) => (A.root.visible = false)); ELE.forEach((e) => (e.root.visible = false)); RHI.forEach((r) => (r.root.visible = false));
+  MONK.forEach((m) => (m.root.visible = false)); TIEMONK.root.visible = false; CARS.forEach((c) => (c.visible = false)); RIG.visible = false; LAPTOP.visible = false; MOM.root.visible = false;
+  CUPS.forEach((c) => (c.visible = false)); BAG.visible = false; MOMBALLOONS.visible = false; };
+const show = (A, p, t) => { A.root.visible = true; pose(A, p, t); };
+const sitAtDesk = (A, x, ph, t) => show(A, { pos: [x + 0.1, -2.5], yaw: Math.PI, y: 0.05, legs: [-1.5, -1.5], armL: [-1.25 + Math.sin(t * 13 + ph) * 0.05, 0.06], armR: [-1.25 + Math.sin(t * 11 + ph) * 0.05, 0.06], head: [0.05, Math.sin(t * 0.7 + ph) * 0.1, 0] }, t);
+const clockTex = canvasTex(256, 256, () => {});
+const drawClock = (t) => { const c = clockTex.image, g = c.getContext("2d"); g.clearRect(0, 0, 256, 256); g.fillStyle = "#fff"; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+  g.fillStyle = "#1c1e22"; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.beginPath(); g.arc(128 + Math.sin(a) * 100, 128 - Math.cos(a) * 100, i % 3 ? 5 : 9, 0, 7); g.fill(); }
+  const mins = Math.min(60, 58 + cl((t - 9.3) / 0.2) * 2), hrs = 8 + mins / 60; g.lineCap = "round"; g.strokeStyle = "#1c1e22";
+  g.lineWidth = 12; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin((hrs / 12) * Math.PI * 2) * 56, 128 - Math.cos((hrs / 12) * Math.PI * 2) * 56); g.stroke();
+  g.lineWidth = 8; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin((mins / 60) * Math.PI * 2) * 88, 128 - Math.cos((mins / 60) * Math.PI * 2) * 88); g.stroke(); clockTex.needsUpdate = true; };
+OFF.clock.material.map = clockTex; OFF.clock.material.needsUpdate = true;
+let FX2D = [];
+const run = {
+  type1(t) { handsFor("dad"); phoneRig(t, [0.3, 2.2, 3.2], { text: DRAFT1, t0: 0.5, t1: 2.85, sendT: T.send1 }); focus.set(0.3, 2.25, 3.2); aperture = 0.008;
+    drawPhone({ mode: "family", t, typed: cl((t - 0.5) / 2.35), kb: true, sentAge: -1 }); show(DAD, { pos: [0, -1.6], yaw: 0.15, ...act.idle(t) }, t); },
+  chat1(t) { handsFor("dad"); phoneRig(t, [0.3, 2.2, 3.2], { text: DRAFT1, t0: 0.5, t1: 2.85, sendT: T.send1 }); focus.set(0.3, 2.25, 3.2); aperture = 0.008;
+    drawPhone({ mode: "family", t, typed: 1, kb: t < T.send1 + 0.2, sentAge: t >= T.send1 ? t - T.send1 : -1, r1: t - T.r1, r2: t - T.r2 }); },
+  dadwatch(t, u) { let p = { pos: [0, -1.6], yaw: 0.25, ex: "smirk", ...act.idle(u) }; p = mix(p, { armL: [-1.55, -0.65], armR: [-1.35, -0.2], head: [0.12, -0.2, 0] }, sm((u - 0.65) / 0.25));
+    if (u > 0.9) p.armR = [-1.35 + Math.max(0, Math.sin((u - 0.9) * 16)) * 0.12, -0.2]; show(DAD, p, t); focus.set(0, 3.0, -1.4); FX2D.push(() => drawBubble2D("Don't be late ⌚", [0, 3.95, -1.6], t - 5.75, 52)); },
+  glitch(t) { handsFor("dad"); phoneRig(t, [0.3, 2.2, 3.2], null, t > T.zoo && t < T.zoo + 0.5 ? 0.006 : 0); focus.set(0.3, 2.25, 3.2); aperture = 0.008;
+    drawPhone({ mode: "family", t, typed: 1, sentAge: 9, r1: 9, r2: 9, glitch: t > T.gl0 ? cl((t - T.gl0) / (T.zoo - T.gl0)) : 0, zoo: t >= T.zoo, zooAge: t - T.zoo });
+    FX2D.push(() => drawSparkles([0.3, 2.45, 3.25], t - T.zoo, 18, 380)); },
+  elephants(t, u) { drawClock(t);
+    OFF.doors.forEach((d) => { const k = t - T.doors; d.rotation.y = k < 0 ? Math.sin(t * 40) * 0.01 * cl((t - 9.9) / 0.4) : d.userData.s * (1.7 * backOut(k / 0.35)); });
+    ELE.forEach((e, i) => { const t0 = T.doors + 0.1 + i * 0.55, x = lerp(-12.5, i ? -8.0 : -6.0, cl((t - t0) / 1.3)); e.root.visible = t > t0 - 0.1;
+      ZOO.poseElephant(e, { pos: [x, i ? 0.7 : -0.9], yaw: Math.PI / 2 + (i ? -0.15 : 0.15), walk: t < t0 + 1.3 ? 1 : 0, trunkUp: t > 11.5 && i === 0 ? 1 : 0, ph: i * 2, scale: 0.85 }, t); });
+    const shocked = t > T.doors + 0.2;
+    show(CO1, { pos: [-2.6, -2.3], yaw: -2.0, ex: shocked ? "shock" : "smile", ...(shocked ? { armL: [-0.3, 1.2], armR: [-0.3, 1.2], hop: Math.abs(Math.sin(t * 9)) * 0.05 } : act.idle(t)) }, t);
+    show(CO2, { pos: [-1.6, 1.05], yaw: -1.4, ex: shocked ? "shock" : "smile", ...(shocked ? { armL: [-2.6, 0.3], armR: [-2.6, 0.3] } : act.idle(t, 2)) }, t);
+    show(DAD, { pos: [-2.0, 1.6], yaw: -1.9, ex: shocked ? "shock" : "smirk", ...act.idle(t) }, t);
+    focus.set(-5, 2.6, 0); aperture = 0.004; FX2D.push(() => drawPoof([-8.6, 1.5, 0], t - T.doors, 1.4)); },
+  rhinos(t) { OFF.doors.forEach((d) => (d.rotation.y = d.userData.s * 1.7)); OFF.conf.children.forEach((c) => { if (c.material?.transparent) c.visible = false; });
+    [[4.5, -4.3, 0.35], [5.7, -3.6, 0.05], [6.9, -4.3, -0.3]].forEach(([x, z, yaw], i) => ZOO.poseRhino(RHI[i], { pos: [x, z], yaw, scale: 0.72, ph: i, nod: i === 1 ? Math.sin(t * 3) * 0.1 : 0 }, t));
+    RHI.forEach((r) => (r.root.visible = true)); focus.set(5.6, 2.0, -4.0); aperture = 0.003; FX2D.push(() => drawBubble2D("📊 Q3 bananas", [5.7, 3.5, -3.6], t - 12.7, 46)); },
+  boss(t, u) { OFF.doors.forEach((d) => (d.rotation.y = d.userData.s * 1.7));
+    show(BOSS, { pos: [0.6, -0.8], yaw: 0.3, ex: u > 0.7 ? "grin" : "angry", armL: [-1.4, -0.4], armR: [-1.5, -0.2], head: [0.25, 0, 0] }, t);
+    ELE[0].root.visible = true; ZOO.poseElephant(ELE[0], { pos: [-4, -2.5], yaw: 0.6, scale: 0.85, ph: 1 }, t);
+    focus.set(0.6, 3.2, -0.8); FX2D.push(() => drawBubble2D("Everyone calm down 🙏", [0.6, 4.7, -0.8], t - T.boss, 52)); },
+  sleep(t, u) { OFF.doors.forEach((d) => (d.rotation.y = d.userData.s * 1.7)); const z = sm((t - T.sleep) / 0.5);
+    const doze = (ph) => ({ ex: t > T.sleep ? "sleep" : "smile", head: [0.35 * z, 0, Math.sin(t * 1.2 + ph) * 0.12 * z], armL: [0, 0.07], armR: [0, 0.07], roll: Math.sin(t * 1.1 + ph) * 0.06 * z });
+    show(BOSS, { pos: [0.6, -0.8], yaw: 0.2, ...doze(0) }, t); show(DAD, { pos: [-2.2, 0.4], yaw: 0.4, ...doze(1) }, t); show(CO1, { pos: [2.6, 1.0], yaw: -0.3, ...doze(2) }, t); show(CO2, { pos: [-0.8, 2.4], yaw: 0.1, ...doze(3) }, t);
+    ELE.forEach((e, i) => { e.root.visible = true; ZOO.poseElephant(e, { pos: [-5.5 + i * 0.8, -3 + i * 4.5], yaw: 0.6, scale: 0.85, ph: i, mood: t > T.sleep + 0.3 ? "sleep" : "open", nod: 0.2 * z }, t); });
+    focus.set(-1, 2.5, 0); aperture = 0.003;
+    if (t > T.sleep + 0.2) FX2D.push(() => { drawZzz([0.6, 4.3, -0.8], t, 0); drawZzz([-2.2, 4.1, 0.4], t, 0.3); drawZzz([2.6, 4.0, 1.0], t, 0.6); drawZzz([-5.5, 5.2, -3], t, 0.15); }); },
+  lily(t, u) { show(LILY, { pos: [0, 0.6], yaw: 0, ex: u > 0.4 ? "grin" : "smirk", armL: [-1.35, 0.1], armR: [-1.35 + Math.max(0, Math.sin(t * 30)) * 0.08, -0.1], head: [0.25, 0, 0], hop: Math.abs(Math.sin(t * 8)) * 0.03 }, t);
+    focus.set(0, 2.0, 0.6); FX2D.push(() => { drawBubble2D("🐒🐒🐒🐒🐒 x40", [0, 3.35, 0.6], t - 20.3, 52); drawSparkles([0, 3.6, 0.6], t - 21.0, 16, 300); }); },
+  pour(t, u) { MONK.slice(0, 30).forEach((m, i) => { const t0 = 21.25 + hash(i) * 1.2, a = t - t0; if (a < 0) return; m.root.visible = true;
+      const x = (hash(i + 3) - 0.5) * 8, fall = Math.max(0, 1 - a / 0.45), z = -14 + hash(i + 7) * 10 + Math.max(0, a - 0.45) * 5.5, y = 12 * fall * fall;
+      ZOO.poseMonkey(m, { pos: [x, Math.min(z, 6)], y, yaw: Math.PI * 0 + (hash(i) - 0.5) * 0.5, act: y > 0.1 ? "grab" : "run", ph: i, scale: 1.0 + hash(i + 1) * 0.25 }, t); });
+    focus.set(0, 1.5, 0); aperture = 0.003; },
+  cars(t, u) { CARS.forEach((c, i) => { c.visible = true; const z = -31 + (t - 23.4) * 8 + i * 6, x = i === 1 ? 1.6 : -1.6; c.position.set(x, Math.abs(Math.sin(t * 9 + i)) * 0.05, z - i * 9); c.rotation.set(0, 0, Math.sin(t * 6 + i) * 0.03);
+      c.userData.wheels.forEach((w) => (w.rotation.x = t * 12)); const m = MONK[i]; m.root.visible = true; ZOO.poseMonkey(m, { pos: [x - 0.35, z - i * 9 - 0.1], y: 0.65, act: "drive", ph: i, scale: 0.8 }, t);
+      const m2 = MONK[10 + i]; m2.root.visible = i !== 1; ZOO.poseMonkey(m2, { pos: [x + 0.45, z - i * 9 - 0.3], y: 0.65, act: "wave", ph: i + 3, scale: 0.75 }, t); });
+    focus.set(0, 1.3, -20); },
+  bank(t, u) { for (let i = 0; i < 6; i++) { const m = MONK[i]; m.root.visible = true; const inLine = i < 5;
+      ZOO.poseMonkey(m, { pos: inLine ? [9.4 - i * 1.1 * 0 - 0.0, -160 + 3 - i * 1.15] : [8.0, -157.5], yaw: inLine ? Math.PI / 2 : -2.4, act: i === 4 ? "run" : inLine ? "idle" : "wave", ph: i, scale: 1.0 }, t); }
+    BAG.visible = true; ZOO.poseMonkey(MONK[4], { pos: [lerp(9.3, 6.0, cl((t - 25.1) / 1.0)), -157.0], yaw: -1.6, act: "run", ph: 2 }, t);
+    focus.set(9, 2, -159); },
+  cafe(t, u) { [[-10.7, -160.9, 0.35], [-9.5, -161.3, 0], [-8.3, -160.9, -0.35]].forEach(([x, z, yaw], i) => { const m = MONK[i]; m.root.visible = true; CUPS[i].visible = true;
+      ZOO.poseMonkey(m, { pos: [x, z], yaw, y: 0, act: "drink", ph: i * 1.3, scale: 1.0 }, t); });
+    focus.set(-9.5, 1.8, -159); },
+  tie(t, u) { const a = t - T.steal, stolen = a > 0;
+    show(stolen ? DADNT : DAD, { pos: [6.0, -12.0], yaw: -0.5, ex: stolen ? "shock" : "smile", ...(stolen ? { armL: [-0.3, 1.0], armR: [-0.3, 1.0] } : act.idle(t)) }, t);
+    if (!stolen) { const m = MONK[0]; m.root.visible = true; const j = cl((t - 28.25) / 0.6); ZOO.poseMonkey(m, { pos: [lerp(4.2, 5.8, j), lerp(-9.8, -11.3, j)], y: Math.sin(j * Math.PI) * 2.0, yaw: 2.4, act: "grab", ph: 1 }, t); }
+    else { TIEMONK.root.visible = true; const w = cl((a - 0.6) / 1.4); ZOO.poseMonkey(TIEMONK, { pos: [lerp(4.8, 4.6, w), lerp(-10.6, -8.6, w)], yaw: -0.2 + 0.2 * w, act: a < 0.6 ? "grab" : "strut", ph: 0, scale: 1.05 }, t);
+      FX2D.push(() => { drawSparkles([4.7, 3.0, -9.4], a - 0.7, 20, 300, 1.4); if (a > 1.5) drawBubble2D("😎 drip", [lerp(4.8, 4.6, w), 3.4, lerp(-10.6, -8.6, w)], a - 1.5, 56); }); }
+    focus.set(5.2, 2.2, -10.5); },
+  alert(t, u) { handsFor("max"); phoneRig(t, [0.2, 2.2, 3.0], null, 0.004 + (Math.sin(t * 14) > 0 ? 0.003 : 0)); drawPhone({ mode: "alert", t, age: t - T.alert }); focus.set(0.2, 2.25, 3.0); aperture = 0.009; bloomBoost = Math.sin(t * 14) > 0 ? 0.1 : 0; },
+  lift(t, u) { const a = t - T.lift, up = a > 0 ? sm(a / 1.4) * 6.5 + Math.sin(a * 2) * 0.15 * cl(a) : 0, shake = t < T.lift + 0.3 ? 0.06 : 0.01;
+    MOMHOUSE.position.set(-13 + Math.sin(t * 50) * shake, up, -150); MOMHOUSE.rotation.z = Math.sin(t * 2.3) * 0.04 * cl(a); MOMBALLOONS.visible = a > -0.3;
+    MOMBALLOONS.scale.setScalar(Math.max(0.001, backOut((a + 0.3) / 0.4)));
+    MOM.root.visible = true; pose(MOM, { pos: [0, 3.6], yaw: 0, ex: a > 0.2 ? "happy" : "shock", ...act.wave(t), hop: 0 }, t);
+    TOWN.group.children.forEach((c) => { if (c.userData.isHouse) c.position.x = c.userData.x0 + Math.sin(t * 45 + c.userData.x0) * 0.04; });
+    focus.set(-12, 5, -150); aperture = 0.003; FX2D.push(() => drawSparkles([-13, 9 + up, -150], a - 0.2, 18, 320, 1.2)); },
+  max(t, u) { show(MAX, { pos: [0, 0.6], yaw: 0, ex: "shock", armL: [-1.35 + Math.sin(t * 40) * 0.04, 0.1], armR: [-1.35 + Math.cos(t * 43) * 0.04, -0.1], head: [0.18, Math.sin(t * 9) * 0.04, 0] }, t);
+    focus.set(0, 2.1, 0.6); FX2D.push(() => { const [x, y] = toScreen([0.3, 2.95, 0.9]); octx.save(); octx.fillStyle = "#7fd0ff"; octx.strokeStyle = "#1c1e22"; octx.lineWidth = 6; const dy = ((t * 1.5) % 1) * 60;
+      octx.beginPath(); octx.moveTo(x, y + dy - 30); octx.quadraticCurveTo(x + 22, y + dy + 10, x, y + dy + 18); octx.quadraticCurveTo(x - 22, y + dy + 10, x, y + dy - 30); octx.fill(); octx.stroke(); octx.restore(); }); },
+  type2(t, u) { handsFor("max"); phoneRig(t, [0.2, 2.2, 3.0], { text: DRAFT2, t0: 38.75, t1: 41.45, sendT: T.send2, rate: 22 }, t < T.send2 ? 0.005 : 0);
+    drawPhone({ mode: "fix", t, typed: cl((t - 38.75) / 2.7), kb: t < T.send2 + 0.15, sentAge: t >= T.send2 ? t - T.send2 : -1 }); focus.set(0.2, 2.25, 3.0); aperture = 0.009;
+    FX2D.push(() => drawSparkles([0.2, 2.45, 3.05], t - T.send2, 22, 420, 1.0)); },
+  vanish(t, u) { const gone = t > T.vanish;
+    if (!gone) { ELE.forEach((e, i) => { e.root.visible = true; ZOO.poseElephant(e, { pos: [i ? 4.6 : -4.6, -6 - i * 2], yaw: i ? -0.4 : 0.4, scale: 0.8, ph: i }, t); });
+      RHI[0].root.visible = true; ZOO.poseRhino(RHI[0], { pos: [0, -9], yaw: 0, scale: 0.8 }, t);
+      MONK.slice(0, 8).forEach((m, i) => { m.root.visible = true; ZOO.poseMonkey(m, { pos: [-3 + i * 0.85, -2 - hash(i) * 2], act: "idle", ph: i }, t); }); }
+    FX2D.push(() => { const a = t - T.vanish; [[-4.6, 2.5, -6], [4.6, 2.5, -8], [0, 2, -9], [-2, 1.2, -3], [1.5, 1.2, -3]].forEach((p, i) => drawPoof(p, a - i * 0.04, 1.2)); drawSparkles([0, 2.5, -5], a, 24, 500, 1.0); });
+    focus.set(0, 2, -5); aperture = 0.003; },
+  goodbye(t, u) { MONK.slice(0, 7).forEach((m, i) => { const pt = 44.95 + i * 0.08, x = -3 + i * 1.0; m.root.visible = t < pt; ZOO.poseMonkey(m, { pos: [x, -1.5 - Math.abs(i - 3) * 0.25], act: "wave", ph: i * 0.7 }, t);
+      FX2D.push(() => drawPoof([x, 1.3, -1.5], t - pt, 0.7)); }); focus.set(0, 1.5, -1.5); },
+  home(t, u) { LAPTOP.visible = true; const s = sm((t - T.sit) / 0.5);
+    show(DADNT, { pos: [0, -1.55], yaw: 0, y: lerp(0, 0.03, s), legs: [-1.5 * s, -1.5 * s], armL: [-0.75 * s, 0.12], armR: [-0.75 * s, -0.12], ex: t > T.finally ? "happy" : "smile", ...(t > T.finally ? { talk: t < 48.9 } : {}) }, t);
+    focus.set(0, 2.8, -1.5); FX2D.push(() => drawBubble2D("Finally, a normal meeting ☕", [0, 4.6, -1.55], t - T.finally, 46)); },
+  buzz(t, u) { RIG.visible = true; HANDS.forEach((h) => (h.visible = false)); const a = t - T.buzz, b = a > 0 && a < 1.2 && Math.sin(a * 60) > -0.2 ? 1 : 0;
+    RIG.position.set(-1.3 + Math.sin(t * 80) * 0.02 * b, 1.66, 1.1 + Math.cos(t * 70) * 0.02 * b); RIG.rotation.set(-Math.PI / 2, 0, -0.3 + Math.sin(t * 90) * 0.03 * b);
+    drawPhone({ mode: "buzz", t, age: a }); LAPTOP.visible = true; focus.set(-1.3, 1.66, 1.1); aperture = 0.007; },
+  dinner(t, u) { handsFor("max"); phoneRig(t, [0.2, 2.2, 3.0], null); drawPhone({ mode: "dinner", t, age: t - T.dinner }); focus.set(0.2, 2.25, 3.0); aperture = 0.009;
+    FX2D.push(() => drawSparkles([0.2, 2.4, 3.05], t - T.dinner - 0.2, 12, 300)); },
+};
+// mark the town's houses so the "lift" shot can shake them
+TOWN.group.children.forEach((c) => { if (c.isGroup && c.children.length > 20 && Math.abs(c.position.x) === 13) { c.userData.isHouse = true; c.userData.x0 = c.position.x; } });
+
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--;
+  const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t)); WORLD.tick(t);
+  applySet(S.set); hideAll(); aperture = 0.005; bloomBoost = 0; FX2D = [];
+  const shake = (S.run === "glitch" && t > T.zoo && t < T.zoo + 0.4) || (S.run === "elephants" && t > T.doors && t < T.doors + 0.5) ? 0.03 : 0;
+  cam.position.set(...lerp3(S.cam[0], S.cam[2], k)); cam.position.x += Math.sin(t * 90) * shake * (S.run === "glitch" ? 0.4 : 1); cam.lookAt(...lerp3(S.cam[1], S.cam[3], k)); cam.fov = S.fov; cam.updateProjectionMatrix();
+  sunAt(cam.position.x, cam.position.z - 6);
+  run[S.run](t, t - S.t);
+  bokeh.uniforms.focus.value = cam.position.distanceTo(focus); bokeh.uniforms.aperture.value = aperture; bloom.strength = 0.25 + bloomBoost;
+  return S;
+};
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }));
+composer.setPixelRatio(1); composer.setSize(W, H); composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: 0.005, maxblur: 0.012 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.25, 0.55, 0.88); composer.addPass(bloom); composer.addPass(new OutputPass());
+const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uFlash; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){ vec3 x = texture2D(tDiffuse, vUv).rgb; float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
+      x = mix(vec3(l), x, 1.28); x = (x - 0.5) * 1.05 + 0.53;                                         // bright + very saturated toy look
+      x *= mix(0.9, 1.0, smoothstep(0.95, 0.4, distance(vUv, vec2(0.5)))); x += (hash(vUv * 900.0 + uTime) - 0.5) * 0.012;
+      x = mix(x, vec3(1.0), uFlash); gl_FragColor = vec4(clamp(x, 0.0, 1.0), 1.0); }` });
+composer.addPass(grade); composer.addPass(new SMAAPass(W, H));
+
+// ---------------- captions + on-screen titles ----------------
+let WORDS = [];
+const KEY = { zoo: "#ffd23f", nine: "#7fd0ff", text: "#7fd0ff", happens: "#ffd23f", real: "#ffd23f", autocorrect: "#ff6a6a", late: "#ff6a6a", elephants: "#b8c8ff", rhinos: "#d8c8ff",
+  asleep: "#9fd8ff", monkey: "#ffb347", monkeys: "#ffb347", "40": "#ffd23f", tie: "#ff6a8a", better: "#ffd23f", mayor: "#ff6a6a", homes: "#ff6a6a", floated: "#9fd8ff", roof: "#9fd8ff",
+  one: "#ffd23f", online: "#7dff6a", vanished: "#ffffff", goodbye: "#ffb347", normal: "#7dff6a", buzzed: "#ffd23f", dinner: "#ffd23f", ready: "#7dff6a", calm: "#9fd8ff", coffee: "#d8a070", bank: "#7dff6a", cars: "#ff6a8a" };
+const drawCaption = (t, low) => { const w = [...WORDS].reverse().find((x) => t >= x.s - 0.03); if (!w || t > w.e + 0.35) return;
+  const txt = w.w.replace(/[.,!?:]+$/g, ""), p = Math.min(1, (t - w.s) / 0.12), s = 1.18 - 0.18 * (1 - (1 - p) ** 3);
+  octx.save(); octx.translate(W / 2, H * (low ? 0.84 : 0.74)); octx.scale(s, s); octx.rotate(Math.sin(w.s * 7) * 0.035); octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  octx.font = "800 104px Rubik"; octx.shadowColor = "rgba(0,0,0,0.35)"; octx.shadowBlur = 14; octx.shadowOffsetY = 6; octx.lineWidth = 20; octx.strokeStyle = "#111"; octx.strokeText(txt.toUpperCase(), 0, 0);
+  octx.shadowColor = "transparent"; octx.fillStyle = KEY[txt.toLowerCase().replace(/'s$/, "")] ?? "#ffffff"; octx.fillText(txt.toUpperCase(), 0, 0); octx.restore(); };
+const sticker = (lines, t0, t1, t, y = 0.11, bg = "#ffd23f", fg = "#111") => { if (t < t0 || t > t1) return; const a = Math.min(1, (t - t0) / 0.15, (t1 - t) / 0.15), pop = 1 + 0.18 * Math.exp(-(t - t0) * 8);
+  octx.save(); octx.globalAlpha = a; octx.translate(W / 2, H * y); octx.scale(pop, pop); octx.rotate(-0.03); octx.textAlign = "center"; octx.textBaseline = "middle"; octx.font = "800 76px Rubik";
+  const w = Math.max(...lines.map((l) => octx.measureText(l).width)) + 90, h = lines.length * 86 + 50; octx.fillStyle = bg; octx.beginPath(); octx.roundRect(-w / 2, -h / 2, w, h, 30); octx.fill(); octx.lineWidth = 8; octx.strokeStyle = "#111"; octx.stroke();
+  octx.fillStyle = fg; lines.forEach((l, i) => octx.fillText(l, 0, (i - (lines.length - 1) / 2) * 86 + 4)); octx.restore(); };
+window.render = (t) => {
+  grade.uniforms.uTime.value = t; grade.uniforms.uFlash.value = (t > T.zoo && t < T.zoo + 0.18 ? 0.7 * (1 - (t - T.zoo) / 0.18) : 0) + (t > T.vanish && t < T.vanish + 0.2 ? 0.8 * (1 - (t - T.vanish) / 0.2) : 0) + (t > T.send2 && t < T.send2 + 0.15 ? 0.4 * (1 - (t - T.send2) / 0.15) : 0);
+  const S = render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); FX2D.forEach((f) => f());
+  const phone = ["type1", "chat1", "glitch", "alert", "type2", "dinner"].includes(S.run);
+  if (phone) { const gb = octx.createLinearGradient(0, H * 0.7, 0, H); gb.addColorStop(0, "rgba(0,0,0,0)"); gb.addColorStop(0.45, "rgba(0,0,0,0.5)"); gb.addColorStop(1, "rgba(0,0,0,0.6)"); octx.fillStyle = gb; octx.fillRect(0, H * 0.7, W, H * 0.3); }
+  sticker(["Whatever you text", "happens."], 0, 3.05, t); sticker(["9:00 AM"], 9.45, 10.4, t, 0.12, "#ffffff"); sticker(["1 TEXT LEFT"], 36.6, 38.4, t, 0.12, "#ff4f4f", "#ffffff");
+  drawCaption(t, phone);
+  if (t > T.black) { octx.fillStyle = "#000"; octx.fillRect(0, 0, W, H); }
+  const f = Math.min(1, t / 0.15); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - f})`; octx.fillRect(0, 0, W, H); }
+  return true;
+};
+window.DUR = DUR;
+WORDS = await (await fetch("voice/words.json")).json();
+window.render(parseFloat(new URLSearchParams(location.search).get("t") ?? "1")); window.READY = true;
+</script>
+</body>
+</html>

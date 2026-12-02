@@ -1,0 +1,13 @@
+Roblox появился потому, что школьники ломали программу для уроков физики.
+Её сделал Дэвид Базуки. Она называлась Interactive Physics.
+Учителя ждали опытов. А дети строили машины... и разбивали их.
+И Дэвид подумал: а что, если это и есть игра?
+В 2004 году он и Эрик Кассел начали проект DynaBlocks.
+Название никто не мог запомнить. И его поменяли на Roblox. Роботы + блоки.
+В 2006-м игра открылась для всех.
+А сегодня в Roblox каждый день заходят больше 100 миллионов человек.
+И всё потому, что дети не захотели делать домашку.
+
+Build: python3 voice.py <ru_RU-denis-medium.onnx> && python3 align.py && python3 audio.py
+Render: serve this folder over http, headless Chrome on :9334, node capture.mjs <url> frames 37.35 30,
+then ffmpeg frames + mix.wav -> roblox.mp4. jsm/ = three@0.176 examples/jsm (gitignored, as in grandpa).

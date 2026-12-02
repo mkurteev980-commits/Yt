@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Blink — monster town (10 s test)</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("fonts/anton-latin-400-normal.woff2") format("woff2"); }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// "Our whole town lives on the back of a monster…" — 10 s test in the flat low-poly desert-monster style.
+// Monster + people walk with retargeted KayKit (CC0) clips. ?t=seconds renders one frame.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeMonsters } from "../kit/monster.js";
+import { makeRetarget } from "../kit/retarget.js";
+import { makeAvatars } from "../kit/avatars.js";
+await document.fonts.load("80px Anton", "HELLO");
+
+const W = 1080, H = 1920, DUR = 10.4;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, W / H, 0.1, 900);
+const hemi = new THREE.HemisphereLight("#dfe8ff", "#d8a870", 1.6); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff0d8", 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 }); scene.add(sun, sun.target);
+scene.fog = new THREE.Fog("#d8d0d0", 50, 230);
+const skyTex = (stops) => { const c = document.createElement("canvas"); c.width = 8; c.height = 256; const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256); stops.forEach(([k, v]) => gr.addColorStop(k, v)); g.fillStyle = gr; g.fillRect(0, 0, 8, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const DAY = { sky: skyTex([[0, "#7d9fe0"], [0.7, "#b8c8ec"], [1, "#e8dcd0"]]), fog: "#d8d0d0", sun: "#fff0d8", sunI: 2.6, hemi: ["#dfe8ff", "#d8a870", 1.6], exp: 1.05 };
+const DUSK = { sky: skyTex([[0, "#3a3a7a"], [0.55, "#c86a6a"], [1, "#f2a860"]]), fog: "#c88a7a", sun: "#ffa060", sunI: 2.2, hemi: ["#a89ad8", "#a86a4a", 1.1], exp: 1.0 };
+const look = (L, k = 1) => { scene.background = L.sky; scene.fog.color.set(L.fog); sun.color.set(L.sun); sun.intensity = L.sunI; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; renderer.toneMappingExposure = L.exp; };
+const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lerp = (a, b, k) => a + (b - a) * k, lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const flatM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true, ...o });
+
+// ---------------- desert ----------------
+const dg = new THREE.PlaneGeometry(700, 700, 200, 200), pa = dg.attributes.position;
+for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i); pa.setZ(i, Math.sin(x * 0.05 + Math.sin(y * 0.03) * 2) * 1.8 + Math.sin(y * 0.08 + x * 0.02) * 1.1); }
+dg.computeVertexNormals(); const dunes = new THREE.Mesh(dg, flatM("#e2b07a", { roughness: 1 })); dunes.rotation.x = -Math.PI / 2; dunes.position.y = -1.4; dunes.receiveShadow = true; scene.add(dunes);
+for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.ConeGeometry(20 + (i % 3) * 6, 24 + (i % 4) * 8, 6), flatM("#c98a5a", { roughness: 1 })); m.position.set(-170 + i * 42, 8, -200 - (i % 2) * 30); m.rotation.y = i; scene.add(m);
+  const m2 = m.clone(); m2.position.set(-170 + i * 42, 8, 220 + (i % 2) * 30); scene.add(m2); }
+
+// ---------------- town builder (same layout used tiny on the monster and big as a set) ----------------
+const PAL = ["#8ad0f0", "#f0a8c8", "#a8e0b0", "#f8e0a0", "#c0b0f0", "#f4f4f4", "#ffb88a"], ROOF = ["#4a7ad0", "#d8506a", "#3a9a6a", "#e0904a", "#7a5ad0"];
+const buildTown = () => { const g = new THREE.Group(); let s2 = 4; const r2 = () => { s2 = (s2 * 16807) % 2147483647; return (s2 - 1) / 2147483646; };
+  const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 0.95, 0.32, 24), flatM("#d8c4a4")); disk.receiveShadow = true; g.add(disk);
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.04, 24), flatM("#8ad07a")); grass.position.y = 0.17; g.add(grass);
+  const houses = [];
+  for (let i = 0; i < 34; i++) { const a = r2() * Math.PI * 2, r = 0.25 + Math.sqrt(r2()) * 1.0, h = 0.16 + r2() * 0.3, w = 0.16 + r2() * 0.08, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.abs(x) < 0.22 && z > -0.2) continue;  // keep a street open down the middle
+    const hg = new THREE.Group(); hg.position.set(x, 0.19, z); hg.rotation.y = r2() * 6; g.add(hg);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 1.1), flatM(PAL[i % PAL.length])); b.position.y = h / 2; b.castShadow = b.receiveShadow = true; hg.add(b);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.82, w * 0.55, 4), flatM(ROOF[i % ROOF.length])); roof.rotation.y = Math.PI / 4; roof.position.y = h + w * 0.27; roof.castShadow = true; hg.add(roof);
+    for (const yy of [0.35, 0.7]) if (h > 0.25 || yy < 0.5) { const win = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.3, w * 0.3), new THREE.MeshBasicMaterial({ color: "#ffe8a0", fog: true })); win.position.set(0, h * yy, w * 0.56); hg.add(win); }
+    houses.push(hg); }
+  // water tower + lookout with a bell
+  const tw = new THREE.Group(); tw.position.set(0.55, 0.19, -0.55); g.add(tw);
+  for (const [lx, lz] of [[-0.08, -0.08], [0.08, -0.08], [-0.08, 0.08], [0.08, 0.08]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6), flatM("#7a5a3a")); l.position.set(lx, 0.3, lz); tw.add(l); }
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.24, 14), flatM("#4a9ae0")); tank.position.y = 0.72; tank.castShadow = true; tw.add(tank);
+  const tcap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.12, 14), flatM("#d8506a")); tcap.position.y = 0.9; tw.add(tcap);
+  const lk = new THREE.Group(); lk.position.set(-0.35, 0.19, -0.9); g.add(lk);
+  for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.78, l = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 1.0), flatM("#5a4030")); l.position.set(Math.cos(a) * 0.09, 0.5, Math.sin(a) * 0.09); lk.add(l); }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), flatM("#7a5a3a")); deck.position.y = 1.0; lk.add(deck);
+  const bell = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.08, 10), flatM("#f2d23a", { metalness: 0.5, roughness: 0.3 })); bell.position.y = 1.12; lk.add(bell);
+  const lroof = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.12, 4), flatM("#d8506a")); lroof.rotation.y = Math.PI / 4; lroof.position.y = 1.25; lk.add(lroof);
+  for (let i = 0; i < 10; i++) { const a = r2() * Math.PI * 2, r = 1.1 + r2() * 0.25, tr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + r2() * 0.04, 0), flatM("#5ec05a")); tr.position.set(Math.cos(a) * r, 0.28, Math.sin(a) * r); g.add(tr); }
+  g.userData.houses = houses; g.userData.bell = bell; return g; };
+
+// ---------------- Blink (the town's monster) and the thing behind ----------------
+const { monster, fur } = makeMonsters(THREE), RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const BLINK = monster({ eyes: "cyclops", fur: ["#14182e", "#2c3460"], skin: "#151a30", armSpikes: true, backSpikes: true, scale: 3.4 }); scene.add(BLINK.root);
+const TOWN = buildTown(); BLINK.root.add(TOWN); TOWN.position.set(0, 2.62, -1.0); TOWN.rotation.x = 0.12; TOWN.scale.setScalar(0.95);
+const BIG = monster({ eyes: "pair", iris: "#ffd23f", fur: ["#3a1a28", "#6a2a3a"], skin: "#2a1018", horns: true, backSpikes: true, armSpikes: true, scale: 15, furDensity: 0.8 }); scene.add(BIG.root);
+const blinkD = RT.driver(), bigD = RT.driver();
+// big version of the town as a set for the "on his back" shot, parked far from the desert action
+const SET = new THREE.Group(); scene.add(SET); SET.position.set(260, 30, 0);
+const BIGTOWN = buildTown(); SET.add(BIGTOWN); BIGTOWN.scale.setScalar(7);
+const hump = new THREE.Group(); SET.add(hump); hump.position.set(0, -3, 9.5);   // the monster's furry head rising past the front edge
+const hb = new THREE.Mesh(new THREE.SphereGeometry(4.4, 16, 12), flatM("#151a30")); hump.add(hb); fur(hump, flatM("#ffffff"), [0, 0, 0], 4.4, 4.4, 4.4, 1600, 1.6, 0.18, 0.1, "#14182e", "#2c3460");
+// townsfolk (simple blocky look, as in the reference)
+const { avatar, pose } = makeAvatars(THREE);
+const folk = (top, skin, hair, pants = "#22242c") => avatar({ faceStyle: "classic", skin, hairKind: "neat", hair, top: { kind: "plain", c: top }, pants: { kind: "plain", c: pants }, scale: 0.42 });
+const PEOPLE = [folk("#1f7a6a", "#e9bb92", "#1a1410"), folk("#c84a3a", "#8a5a3a", "#120c0a"), folk("#f2f2f2", "#f3d9bf", "#8a8a8a", "#5a5f6a"), folk("#3a5fd8", "#f6d6b8", "#d8a040")];
+PEOPLE.forEach((A) => SET.add(A.root)); const folkD = PEOPLE.map(() => RT.driver());
+
+// ---------------- dust puffs at the feet (soft sprites) ----------------
+const puffTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, "rgba(240,215,175,0.9)"); gr.addColorStop(1, "rgba(240,215,175,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const PUFFS = Array.from({ length: 48 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })); scene.add(s); return s; });
+
+// ---------------- timeline ----------------
+const T_STOP = 7.8, T_TURN = 8.25, T_REVEAL = 9.55, STEP = 0.62;
+const SHOTS = [
+  { t: 0, name: "wide", cam: [[10, 2.5, 21], [0, 8.5, 0], [8, 3.5, 17], [0, 9, 0]], fov: 46 },
+  { t: 2.1, name: "eye", cam: [[2.6, 10.6, 10.5], [0, 10.1, 1.2], [1.8, 10.4, 8.6], [0, 10.1, 1.2]], fov: 34 },
+  { t: 3.4, name: "town", cam: [[7, 8, 13], [0, 2, 0], [-6, 7, 12], [0, 2.5, 0]], fov: 44 },
+  { t: 5.7, name: "stop", cam: [[28, 6, 4], [0, 8, -1.5], [23, 5, 1], [0, 8.5, -1.5]], fov: 44 },
+  { t: 8.5, name: "lookback", cam: [[2, 8, -16], [0, 10, 0], [1.5, 9, -12.5], [0, 10.4, 0]], fov: 44 },
+  { t: T_REVEAL, name: "reveal", cam: [[3, 12, 6], [0, 18, -120], [2.4, 12.4, 4], [0, 22, -120]], fov: 42 },
+];
+const blinkZ = (t) => { const tt = Math.min(t, T_STOP); return -30 + tt * 3.6 - Math.max(0, tt - (T_STOP - 1.2)) ** 2 * 1.5; };
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--; const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t));
+  look(t > 5.7 ? DUSK : DAY);
+  const bz = blinkZ(t), walking = t < T_STOP;
+  // Blink walks along +z; slows into the stop; then turns his head all the way back
+  const L = walking ? [{ clip: "Walking_C", time: t * 1.0, weight: 1 }] : [{ clip: "Walking_C", time: T_STOP, weight: 1 - sm((t - T_STOP) / 0.4) }, { clip: "Idle", time: t - T_STOP, weight: sm((t - T_STOP) / 0.4) }];
+  RT.apply(BLINK, blinkD, L, { pos: [0, bz], yaw: 0, armSpread: 0.3 }); BLINK.root.scale.setScalar(3.4); BLINK.root.position.y = BLINK.root.position.y * 3.4 - 0.5;
+  const turn = sm((t - T_TURN) / 1.0) * 2.7; BLINK.head.rotateY(turn);
+  // the eye blinks on "Blink", and once more as he turns
+  const blink = (c) => Math.max(0, 1 - Math.abs(t - c) / 0.12); BLINK.lid.rotation.x = 0.35 + 1.25 * Math.max(blink(2.62), blink(T_TURN + 0.9));
+  // town sway with the steps; houses wobble when he stops
+  TOWN.rotation.z = walking ? Math.sin(t * Math.PI / STEP) * 0.05 : Math.sin((t - T_STOP) * 14) * 0.06 * Math.exp(-(t - T_STOP) * 3);
+  // the giant behind: far back in the dust, only eyes and silhouette
+  BIG.root.visible = t > T_REVEAL - 0.1; if (BIG.root.visible) { RT.apply(BIG, bigD, [{ clip: "Idle", time: t, weight: 1 }], { pos: [0, -130], yaw: 0 }); BIG.root.scale.setScalar(15); BIG.root.position.y = BIG.root.position.y * 15 - 2; }
+  // dust: one puff per step per foot while walking
+  PUFFS.forEach((p, i) => { const born = Math.floor(i / 2) * (STEP / 1) + (i % 2) * STEP * 0.5, age = t - born; const on = age > 0 && age < 1.6 && born < T_STOP;
+    p.visible = on; if (!on) return; const side = i % 2 ? 1 : -1; p.position.set(side * 1.2 + Math.sin(i * 7) * 0.6, 0.2 + age * 1.2, blinkZ(born) + 0.8 + Math.cos(i * 5) * 0.5);
+    const s = 2 + age * 4; p.scale.set(s, s * 0.7, 1); p.material.opacity = 0.75 * (1 - age / 1.6); });
+  // the on-the-back set: the whole town rocks with each stride; people walk the street, a kid looks out over the edge
+  SET.visible = S.name === "town"; if (SET.visible) { SET.rotation.z = Math.sin(t * Math.PI / STEP) * 0.035; SET.position.y = 30 + Math.abs(Math.sin(t * Math.PI / STEP)) * 0.35;
+    const walkers = [[-0.6, 4 - (t - 3.4) * 1.6, Math.PI], [0.7, -3 + (t - 3.4) * 1.4, 0]];
+    walkers.forEach(([x, z, yaw], i) => { const A = PEOPLE[i]; pose(A, { pos: [x, z], ex: "smile" }, t); RT.apply(A, folkD[i], [{ clip: "Walking_A", time: t + i * 0.3, weight: 1 }], { pos: [x, z], yaw, y: 1.35 }); });
+    pose(PEOPLE[2], { pos: [2.2, 1.2], ex: "neutral" }, t); RT.apply(PEOPLE[2], folkD[2], [{ clip: "Idle", time: t, weight: 1 }], { pos: [2.2, 1.2], yaw: 0.8, y: 1.35 });
+    pose(PEOPLE[3], { pos: [0.3, 7.4], ex: "shock" }, t); RT.apply(PEOPLE[3], folkD[3], [{ clip: "Idle", time: t + 0.5, weight: 1 }], { pos: [0.3, 7.4], yaw: 0, y: 1.35 }); }
+  // camera
+  let cp = lerp3(S.cam[0], S.cam[2], k), cl = lerp3(S.cam[1], S.cam[3], k);
+  if (S.name === "town") { cp = [cp[0] + 260, cp[1] + 30, cp[2]]; cl = [cl[0] + 260, cl[1] + 30, cl[2]]; }
+  else if (S.name !== "reveal") { cp[2] += bz; cl[2] += bz; } else { cp[2] += bz; }
+  const shake = walking && S.name !== "town" ? Math.abs(Math.sin(t * Math.PI / STEP)) ** 8 * 0.12 : (t > T_STOP && t < T_STOP + 0.4 ? Math.sin(t * 60) * 0.2 * (1 - (t - T_STOP) / 0.4) : 0);
+  cam.position.set(cp[0], cp[1] + shake, cp[2]); cam.lookAt(...cl); cam.fov = S.fov; cam.updateProjectionMatrix();
+  sun.position.set(cam.position.x - 30, 60, cam.position.z + 30); sun.target.position.set(cl[0], 0, cl[2]);
+  if (t > 5.7) sun.position.set(cam.position.x + 60, 18, cam.position.z - 20);
+  return S;
+};
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+let WORDS = [];
+const caption = (t) => { const w = [...WORDS].reverse().find((x) => t >= x.s - 0.02); if (!w || t > w.e + 0.3) return; const txt = w.w.replace(/[.,!?]+$/, "").toUpperCase();
+  octx.save(); octx.translate(W / 2, H * 0.64); const p = Math.min(1, (t - w.s) / 0.07); octx.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+  octx.font = "96px Anton"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  octx.fillStyle = "rgba(20,16,30,0.85)"; octx.fillText(txt, 5, 7); octx.lineWidth = 9; octx.strokeStyle = "#141018"; octx.strokeText(txt, 0, 0); octx.fillStyle = "#ffffff"; octx.fillText(txt, 0, 0); octx.restore(); };
+window.render = (t) => { render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); caption(t);
+  const f = Math.min(1, t / 0.12, (DUR - t) / 0.35); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, f)})`; octx.fillRect(0, 0, W, H); } return true; };
+window.DUR = DUR;
+WORDS = await (await fetch("voice/words.json")).json();
+window.render(+(new URLSearchParams(location.search).get("t") ?? 1)); window.READY = true;
+</script>
+</body>
+</html>
