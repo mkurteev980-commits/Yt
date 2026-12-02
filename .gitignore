@@ -17,10 +17,4 @@ shorts/**/cc.wav
 shorts/**/*_cc.mp4
 shorts/**/mix_cc.wav
 *Crystal_Castles*
-# personal voice samples (voice clone reference) — not for a public repo
-shorts/floors/clone/ref.wav
-shorts/floors/clone/parts/
-shorts/floors/clone/parts2/
-shorts/monstertown/nar/n10.wav
-shorts/monstertown/nar/n10f.wav
 shorts/**/mix*.wav
