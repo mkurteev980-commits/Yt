@@ -1,0 +1,48 @@
+00 1.00 | In this town, the water rises one block every night.
+      heard: In this town, the water rises one block every night.
+01 1.00 | One block. Not two.
+      heard: one block, not two.
+02 1.00 | And somewhere above the clouds, there's a floor nobody has ever stood on.
+      heard: and somewhere above the clouds. There's a floor nobody has ever stood on.
+03 1.00 | You can't buy your way up. You have to build faster than the water.
+      heard: you can't buy your way up. You have to build faster than the water.
+04 0.83 | See that guy? Forty years building.
+      heard: See that guy? 40 years building.
+05 1.00 | He lives on the ninth floor. The water's on the eighth.
+      heard: He lives on the ninth floor, the water's on the eighth.
+06 1.00 | My name is Bo.
+      heard: My name is Bo.
+07 0.83 | Every night at six forty-seven, the water comes up exactly one block.
+      heard: Every night at 647, the water comes up exactly one block.
+08 1.00 | Build one block before dark, or your floor becomes a swimming pool.
+      heard: Build one block before dark or your floor becomes a swimming pool.
+09 1.00 | Last month, the whole town tried to beat it.
+      heard: Last month the whole town tried to beat it.
+10 0.90 | Everybody built at once, night and day. Nine nights straight.
+      heard: Everybody built it once, night and day, nine nights straight.
+11 0.90 | On the tenth morning, the guy on top broke through.
+      heard: On the 10th morning, the guy on top broke through.
+12 1.00 | Clouds. Then sky. Then nothing.
+      heard: Clouds, then sky, then nothing.
+13 1.00 | No floor. No city. Just blue, and wind.
+      heard: No floor, no city, just blue and wind.
+14 0.86 | Everybody went to bed. On the eighth floor. The water was on the seventh.
+      heard: Everybody went to bed. On the 8th floor, the water was on the 7th.
+15 1.00 | My grandma has lived on the same street her whole life.
+      heard: My grandma has lived on the same street her whole life.
+16 0.91 | Never built a single block. Her house is dry. Eighty years.
+      heard: Never built a single block. Her house is dry, 80 years.
+17 1.00 | So I asked how. She pointed at the ground.
+      heard: So I asked how, she pointed at the ground.
+18 0.92 | Her street rises too. One block. Every night. Same as the water.
+      heard: Her street rises too, one black, every night, same as the water.
+19 1.00 | She never built up. The ground built for her.
+      heard: She never built up, the ground built for her.
+20 0.94 | She's been on the highest floor in town her whole life. Same house she was born in.
+      heard: She's been on the highest floor in town her whole life, same how she was born in.
+21 0.83 | Me? I'm still on the ninth.
+      heard: Me, I'm still on the 9th.
+22 0.92 | Last week, the water took my bed. I sleep on the roof now.
+      heard: Last week, the water took my beer. I sleep on the roof now.
+23 1.00 | The view is nice.
+      heard: The view is nice.
