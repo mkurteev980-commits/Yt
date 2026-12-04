@@ -1,0 +1,60 @@
+00 1.00 | In this town, if anyone says your name, you teleport right to them!
+      heard: in this town. If anyone says your name, you teleport right to them.
+01 1.00 | Instantly! No matter where you are!
+      heard: Instantly, no matter where you are.
+02 1.00 | My name is Max. Worst name in town.
+      heard: My name is Max, worst name in town.
+03 1.00 | Sounds pretty fun, right? Trust me, it's chaos.
+      heard: Sounds pretty fun, right? Trust me, it's chaos.
+04 1.00 | Mom yells, Max, dinner! Poof! I'm in the soup. Hot soup!
+      heard: Mom yells, Max, dinner, poof, I'm in the soup, hot soup.
+05 1.00 | Teacher takes attendance. Poof! I'm sitting on her desk. Every. Single. Morning.
+      heard: Teacher takes attendance, poof, I'm sitting on her desk every single morning.
+06 1.00 | Some guy at the stadium screams, Maximum power! Poof! I'm in the goal.
+      heard: Some guy at the stadium screams, maximum power, poof, I'm in the goal.
+07 0.89 | Ball to the face. We won, by the way.
+      heard: all to the face. We won, by the way.
+08 1.00 | My grandpa sneezes, and it sounds like Max. Poof! Poof! Poof!
+      heard: My grandpa sneezes and it sounds like Max. Poof! Poof! Poof!
+09 1.00 | Allergy season is the worst.
+      heard: Allergy season is the worst.
+10 0.89 | And there's a dog on my street named Max. Every time someone calls him, we both show up.
+      heard: And as a dog on my street named Max, every time someone calls and we both show up.
+11 1.00 | He gets the treat. I get nothing.
+      heard: he gets the treat. I get nothing.
+12 1.00 | So I had an idea. I changed my name to something nobody ever says. Bartholomew.
+      heard: So I had an idea. I changed my name to something nobody ever says. Bartholomew.
+13 1.00 | And it worked! No poofs. No soup. No ball to the face.
+      heard: and it worked. No poofs, no soup, no ball to the face.
+14 1.00 | Also, no calls. No visits. Nobody said my name for three weeks.
+      heard: Also, no calls, no visits. Nobody said my name for three weeks.
+15 1.00 | Not even Mom. She just pointed at me.
+      heard: Not even Mom, she just pointed at me.
+16 0.97 | Turns out, being called is kind of the whole point. Who knew? Okay, everybody knew.
+      heard: It turns out being called is kind of the whole point. Who knew? Okay, everybody knew.
+17 1.00 | So I changed it back. And that night, I heard something strange.
+      heard: so I changed it back, and that night I heard something strange.
+18 1.00 | A tiny voice. Not from my town. It said, Max.
+      heard: A tiny voice, not from my town, it said Max.
+19 0.89 | Poof! Glass. Darkness. And something enormous staring at me.
+      heard: hoof, glass, darkness, and something enormous staring at me.
+20 1.00 | A giant face, lit up by a glowing screen. Wait. That's you!
+      heard: A giant face lit up by a glowing screen. Wait, that's you!
+21 1.00 | You just read my name. That counts! Sorry!
+      heard: You just read my name, that counts, sorry.
+22 1.00 | So now I live in your phone. Honestly? It's nice. It's warm. The Wi-Fi is amazing.
+      heard: So now I live in your phone. Honestly, it's nice. It's warm. The Wi -Fi is amazing.
+23 0.88 | I ate one of your apps. Sorry again.
+      heard: I eat one of your apps. Sorry again.
+24 1.00 | Then a giant thumb appeared. No, no, no! Don't scroll!
+      heard: Then a giant thumb appeared. No, no, no, don't scroll.
+25 1.00 | Okay. Good. You're still here.
+      heard: Okay, good, you're still here.
+26 1.00 | Here's the thing. I want to go home. And there's only one way out.
+      heard: Here's the thing, I want to go home, and there's only one way out.
+27 1.00 | Somebody has to say my name. But back home, everybody still calls me Bartholomew.
+      heard: Somebody has to say my name, but back home, everybody still calls me Bartholomew.
+28 1.00 | So it has to be you. Out loud. Ready? Three. Two. One.
+      heard: so it has to be you out loud. Ready, three, two, one.
+29 1.00 | Say my name.
+      heard: Say my name.
