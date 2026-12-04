@@ -1,0 +1,8 @@
+00 1.00 | In this town, every Sunday, a giant takes the tallest person away.
+      heard: In this town, every Sunday, a giant takes the tallest person away.
+01 1.00 | Nobody knows where.
+      heard: Nobody knows where.
+02 1.00 | I'm Leo. The shortest kid in town.
+      heard: I'm Leo, the shortest kid in town.
+03 1.00 | I've never been scared a day in my life.
+      heard: I've never been scared a day in my life.

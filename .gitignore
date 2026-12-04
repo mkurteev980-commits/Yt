@@ -19,3 +19,8 @@ shorts/maxname/probe/
 shorts/maxname/jsm/
 shorts/maxname/render*.log
 shorts/maxname/voice/gen.log
+shorts/tallest/frames/
+shorts/tallest/probe/
+shorts/tallest/jsm/
+shorts/tallest/render*.log
+shorts/tallest/voice/gen.log
