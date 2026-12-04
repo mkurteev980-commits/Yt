@@ -5,3 +5,16 @@ shorts/grandpa/shots/
 shorts/grandpa/shots3/
 shorts/grandpa/jsm/
 shorts/grandpa/render.log
+
+# render scratch (rebuilt from the html pages)
+shorts/**/frames*/
+shorts/**/frames/
+shorts/zoo/test/frames*/
+*_tmp.mp4
+*.tmp.wav
+# copyrighted background track and videos mixed with it (kept local only)
+shorts/**/cc.wav
+shorts/**/*_cc.mp4
+shorts/**/mix_cc.wav
+*Crystal_Castles*
+shorts/**/mix*.wav

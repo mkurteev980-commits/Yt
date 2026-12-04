@@ -1,0 +1,181 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Narrator test — 10 s</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("fonts/anton-latin-400-normal.woff2") format("woff2"); }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// First 10 s of the user's narration: town on a monster, chased by a bigger one, chased by something bigger; soup seatbelts; mid-air haircuts.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeMonsters2 } from "../kit/monster2.js";
+import { makeTown2 } from "../kit/town2.js";
+import { makeRetarget } from "../kit/retarget.js";
+import { makeAvatars } from "../kit/avatars.js";
+await document.fonts.load("80px Anton", "HELLO");
+
+const W = 1080, H = 1920, DUR = 11.0;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / H, 0.05, 2000);
+const T = makeTown2(THREE);
+scene.background = T.sky(); scene.fog = new THREE.Fog("#e6dccb", 160, 900);
+scene.add(new THREE.HemisphereLight("#eef2ff", "#d9b48a", 2.0));
+const sun = new THREE.DirectionalLight("#fff6e8", 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+const shadowBox = (r) => Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 600 });
+const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const flat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true, ...o });
+const mesh = (g, m) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; return x; };
+T.desert(scene, { y: -1.4, size: 1600 }); const dust = T.dust(scene, { count: 300 });
+
+// ---------------- the three monsters ----------------
+const { monster } = makeMonsters2(THREE), RT = await makeRetarget(THREE, "../kit/rig/anims.glb");
+const SC = 4, BSC = 13, GSC = 52;
+const BLINK = monster({ eyes: "cyclops", scale: SC }); scene.add(BLINK.root);
+const BACKTOWN = T.town({ seed: 7, density: 3.4 }); BLINK.root.add(BACKTOWN); BACKTOWN.scale.setScalar(0.3); BACKTOWN.position.set(0, 4.15, -0.75); BACKTOWN.rotation.x = 0.08;
+const BIG = monster({ eyes: "pair", horns: true, iris: "#ffd23f", fur: ["#3a1020", "#7a2638"], skin: "#2a0e18", scale: BSC }); scene.add(BIG.root);
+const GIANT = monster({ eyes: "pair", horns: true, iris: "#ff8a2a", fur: ["#2a2c38", "#4a4c5c"], skin: "#1c1d26", scale: GSC, furDensity: 0.6 }); scene.add(GIANT.root);
+const dB = RT.driver(), dR = RT.driver(), dG = RT.driver();
+const gait = (M, ph, k, S) => { const st = Math.abs(Math.sin(ph)); M.root.rotateX(0.16 * k); M.root.rotateZ(Math.sin(ph) * 0.035 * k); M.root.position.y -= (1 - st) * 0.12 * S * k;
+  M.head.rotateX(-0.1 * k + (1 - st) * 0.08 * k); M.arms.forEach((a) => (a.rotation.x *= 1 + 0.5 * k)); };
+const SPD = 5.2, bzOf = (t) => -40 + t * SPD, rzOf = (t) => bzOf(t) - 80, gzOf = (t) => bzOf(t) - 360;
+
+// ---------------- the big set for close shots on his back ----------------
+const SETP = [0, 46, 420];
+const SET = new THREE.Group(); SET.position.set(...SETP); scene.add(SET);
+const STOWN = T.town({ seed: 7, tiers: [[2.4, 1.6], [1.8, 1.3], [1.3, 1.2], [0.9, 1.0]] }); STOWN.scale.setScalar(4); SET.add(STOWN);
+const HOUSE = T.house({ wall: "#f2e27a", roof: "#3ab0c8" }); HOUSE.position.set(0, 0.2, 13.6); SET.add(HOUSE);
+const { avatar, pose } = makeAvatars(THREE);
+const folk = (o, s) => avatar({ faceStyle: "classic", hairKind: "neat", ...o, scale: s });
+const R = 6 * 4 - 0.6 + 1.1 - 0.8;
+const RAIL = [["#c84a3a", "#8a5a3a", "#120c0a"], ["#8a1f3a", "#f3d9bf", "#4a3020", "#c8b48a"], ["#7a3ad8", "#d8b08a", "#d8d040", "#7a3ad8"], ["#1f7a6a", "#e9bb92", "#1a1410"], ["#3a3a44", "#8a5a3a", "#120c0a"]]
+  .map((c, i) => { const p = folk({ top: { kind: "plain", c: c[0] }, skin: c[1], hair: c[2], pants: { kind: "plain", c: c[3] ?? "#22242c" } }, 1.2); SET.add(p.root); return { A: p, a: Math.PI / 2 + (i - 2) * 0.12, d: RT.driver() }; });
+// soup table: bowl strapped down with a seatbelt
+const TABLE = new THREE.Group(); TABLE.position.set(4.6, 0.2, 12.2); SET.add(TABLE);
+const top = mesh(new THREE.BoxGeometry(1.3, 0.06, 0.8), flat("#c8925a")); top.position.y = 0.5; TABLE.add(top);
+for (const [x, z] of [[-0.58, -0.33], [0.58, -0.33], [-0.58, 0.33], [0.58, 0.33]]) { const l = mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), flat("#9a6a3a")); l.position.set(x, 0.25, z); TABLE.add(l); }
+const cloth = mesh(new THREE.BoxGeometry(0.7, 0.005, 0.7), new THREE.MeshStandardMaterial({ color: "#e84a4a", roughness: 0.9 })); cloth.position.y = 0.535; TABLE.add(cloth);
+const bowl = mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.11, 20, 1, true), flat("#f4f4f0", { side: THREE.DoubleSide })); bowl.position.y = 0.6; TABLE.add(bowl);
+const soup = mesh(new THREE.CircleGeometry(0.15, 20), flat("#e8902a", { roughness: 0.3 })); soup.rotation.x = -Math.PI / 2; soup.position.y = 0.635; TABLE.add(soup);
+const belt = mesh(new THREE.BoxGeometry(0.06, 0.012, 0.86), flat("#2a2a30")); belt.position.set(0, 0.66, 0); TABLE.add(belt);
+for (const z of [-0.41, 0.41]) { const d = mesh(new THREE.BoxGeometry(0.06, 0.14, 0.012), flat("#2a2a30")); d.position.set(0, 0.6, z); TABLE.add(d); }
+const buckle = mesh(new THREE.BoxGeometry(0.1, 0.03, 0.13), flat("#c8ccd4", { metalness: 0.7, roughness: 0.3 })); buckle.position.set(0, 0.67, 0.22); TABLE.add(buckle);
+const spoon = mesh(new THREE.BoxGeometry(0.03, 0.01, 0.22), flat("#c8ccd4", { metalness: 0.6, roughness: 0.3 })); spoon.position.set(0.25, 0.545, 0.05); spoon.rotation.y = 0.4; TABLE.add(spoon);
+const EATER = folk({ skin: "#f6d6b8", hair: "#d8a040", hairKind: "fluffy", top: { kind: "stripesH", c: "#3a8ad8", c2: "#f2f2f2" }, pants: { kind: "plain", c: "#3a3a44" } }, 0.26); SET.add(EATER.root); const dE = RT.driver();
+// barber: chair, striped pole, barber + customer who both float when the town bumps
+const BARB = new THREE.Group(); BARB.position.set(-4.4, 0.2, 13.6); SET.add(BARB);
+const seat = mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), flat("#c8303a")); seat.position.y = 0.38; BARB.add(seat);
+const back = mesh(new THREE.BoxGeometry(0.5, 0.5, 0.08), flat("#c8303a")); back.position.set(0, 0.62, -0.22); BARB.add(back);
+const post = mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.38), flat("#c8ccd4", { metalness: 0.6 })); post.position.y = 0.19; BARB.add(post);
+const poleTex = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 64, 128);
+  for (let i = -4; i < 8; i++) { g.fillStyle = i % 2 ? "#d82a3a" : "#2a5ad8"; g.beginPath(); g.moveTo(0, i * 24); g.lineTo(64, i * 24 + 40); g.lineTo(64, i * 24 + 52); g.lineTo(0, i * 24 + 12); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+const pole = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 16), new THREE.MeshStandardMaterial({ map: poleTex, roughness: 0.4 })); pole.position.set(0.75, 1.0, -0.3); BARB.add(pole);
+const poleStand = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7), flat("#c8ccd4")); poleStand.position.set(0.75, 0.35, -0.3); BARB.add(poleStand);
+const CUST = folk({ skin: "#8a5a3a", hair: "#120c0a", hairKind: "spiky", top: { kind: "plain", c: "#f2f2f2" }, pants: { kind: "plain", c: "#22242c" } }, 0.3); SET.add(CUST.root); const dC = RT.driver();
+const BARBER = folk({ skin: "#f0c8a0", hair: "#3a2a20", top: { kind: "shirt", c: "#f4f4f4", front: "vest" }, pants: { kind: "plain", c: "#2a2e48" }, mustache: true }, 0.32); SET.add(BARBER.root); const dBr = RT.driver();
+const scissors = new THREE.Group(); for (const s of [-1, 1]) { const b = mesh(new THREE.BoxGeometry(0.02, 0.012, 0.16), flat("#d8dce4", { metalness: 0.8, roughness: 0.2 })); b.position.z = 0.06; const g2 = new THREE.Group(); g2.add(b); g2.userData.s = s; scissors.add(g2); }
+scene.add(scissors);
+const tufts = Array.from({ length: 10 }, () => { const m = mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), flat("#120c0a")); SET.add(m); return m; });
+
+// ---------------- timeline ----------------
+const T_BUMP = 9.75;
+const SHOTS = [
+  { t: 0, f: "b", cam: [[9, 0.6, 26], [0, 12, 0], [7.5, 1.2, 22], [0, 13, 0]], fov: 50 },
+  { t: 1.86, f: "b", cam: [[-4, 2.0, -4], [-4, 30, -80], [-3.5, 2.4, -8], [-4, 33, -80]], fov: 54 },
+  { t: 3.55, f: "b", cam: [[150, 40, 20], [20, 100, -300], [140, 50, 0], [20, 110, -300]], fov: 56 },
+  { t: 5.6, f: "set", name: "look", cam: [[0.8, 0.8, R + 21], [0, 4.2, R - 4], [0.3, 0.6, R + 18.5], [0, 4.2, R - 4]], fov: 46 },
+  { t: 7.0, f: "set", name: "soup", cam: [[5.25, 1.3, 13.35], [4.6, 0.72, 11.95], [5.15, 1.22, 13.15], [4.6, 0.74, 11.95]], fov: 46 },
+  { t: 8.6, f: "set", name: "barber", cam: [[-2.3, 0.85, 16.6], [-4.3, 0.95, 13.6], [-2.6, 0.9, 16.2], [-4.3, 1.0, 13.6]], fov: 46 },
+];
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--; const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t));
+  const onSet = S.f === "set"; scissors.visible = false; [BLINK, BIG, GIANT].forEach((M) => (M.root.visible = !onSet)); SET.visible = onSet;
+  const bz = bzOf(t), ph = (t * Math.PI) / 0.8;  // Walking_C at 1.0x: a footfall every 0.8 s
+  RT.apply(BLINK, dB, [{ clip: "Walking_C", time: t, weight: 1 }], { pos: [0, bz], yaw: 0, armSpread: 0.3 }); BLINK.root.scale.setScalar(SC); BLINK.root.position.y = BLINK.root.position.y * SC - 0.2; gait(BLINK, ph, 1, SC);
+  BLINK.jaw.rotation.x = 0.3 + Math.abs(Math.sin(ph)) * 0.06; BLINK.blink(Math.max(0, 1 - Math.abs(t - 0.9) / 0.11));
+  BACKTOWN.rotation.z = Math.sin(ph) * 0.025;
+  const rph = (t * 0.65 * Math.PI) / 0.8;
+  RT.apply(BIG, dR, [{ clip: "Walking_C", time: t * 0.65 + 0.3, weight: 1 }], { pos: [-8, rzOf(t)], yaw: 0, armSpread: 0.3 }); BIG.root.scale.setScalar(BSC); BIG.root.position.y = BIG.root.position.y * BSC - 1; gait(BIG, rph, 1, BSC); BIG.jaw.rotation.x = 0.45;
+  const gph = (t * 0.32 * Math.PI) / 0.8;
+  RT.apply(GIANT, dG, [{ clip: "Walking_C", time: t * 0.32 + 0.7, weight: 1 }], { pos: [30, gzOf(t)], yaw: 0, armSpread: 0.3 }); GIANT.root.scale.setScalar(GSC); GIANT.root.position.y = GIANT.root.position.y * GSC - 2; gait(GIANT, gph, 1, GSC); GIANT.jaw.rotation.x = 0.5;
+
+  if (onSet) {
+    const bump = Math.max(0, Math.sin(Math.min(1, Math.max(0, (t - T_BUMP) / 0.55)) * Math.PI));   // the town drops away under them for a moment
+    SET.rotation.z = Math.sin(ph) * 0.018; SET.position.y = SETP[1] - (1 - Math.abs(Math.sin(ph))) * 0.2 - bump * 0.5;
+    RAIL.forEach(({ A, a, d }, i) => { const x = Math.cos(a) * (R - 1.1), z = Math.sin(a) * (R - 1.1);
+      pose(A, { pos: [x, z], y: 0.2, yaw: 0, ex: i === 2 ? "shock" : "neutral", look: Math.sin(t * 2 + i) * 0.25 }, t); RT.apply(A, d, [{ clip: "Idle", time: t + i * 0.37, weight: 1 }], { pos: [x, z], yaw: 0, y: 0.2 }); });
+    // soup sloshes on every footfall but the seatbelt holds the bowl
+    const slosh = Math.sin(t * 9) * 0.25 * Math.abs(Math.cos(ph)) ** 4; soup.rotation.set(-Math.PI / 2 + slosh * 0.5, slosh * 0.3, 0); soup.position.y = 0.632 + Math.abs(slosh) * 0.01;
+    bowl.rotation.z = Math.sin(t * 9) * 0.03 * Math.abs(Math.cos(ph)) ** 4;
+    const eh = Math.abs(Math.cos(ph)) ** 6 * 0.04;
+    pose(EATER, { pos: [4.6, 11.62], y: 0.2 + eh, yaw: 0, ex: "happy" }, t); RT.apply(EATER, dE, [{ clip: "Idle", time: t, weight: 1 }], { pos: [4.6, 11.62], yaw: 0, y: 0.2 + eh });
+    EATER.arms[0].rotation.set(-1.3 + Math.sin(t * 4) * 0.25, 0, 0.1);
+    // barber: both float up at the bump, snip in mid-air
+    const fl = bump * 0.75;
+    pose(CUST, { pos: [-4.4, 13.65], y: 0.42 + fl, yaw: 0, ex: fl > 0.2 ? "shock" : "neutral" }, t); RT.apply(CUST, dC, [{ clip: "Sit_Chair_Idle", time: t, weight: 1 }], { pos: [-4.4, 13.65], yaw: 0, y: 0.42 + fl });
+    pose(BARBER, { pos: [-3.85, 13.35], y: 0.2 + fl * 1.1, yaw: -0.9, ex: fl > 0.2 ? "grin" : "smile" }, t); RT.apply(BARBER, dBr, [{ clip: "Idle", time: t, weight: 1 }], { pos: [-3.85, 13.35], yaw: -0.9, y: 0.2 + fl * 1.1 });
+    BARBER.arms[0].rotation.set(-1.7 - fl * 0.6, 0, 0.6);
+    scissors.visible = S.name === "barber";
+    const hp = new THREE.Vector3(-4.3, 1.25 + fl * 1.05, 13.62).add(new THREE.Vector3(...SETP)); hp.y += SET.position.y - SETP[1];
+    scissors.position.copy(hp); scissors.lookAt(cam.position); const snip = fl > 0.3 ? Math.abs(Math.sin(t * 30)) * 0.5 : 0.15; scissors.children.forEach((c) => (c.rotation.y = c.userData.s * snip));
+    tufts.forEach((m, i) => { const a = t - T_BUMP - 0.18 - i * 0.02; m.visible = a > 0 && S.name === "barber";
+      m.position.set(-4.4 + Math.sin(i * 7) * 0.25 * a * 3, 1.0 + a * (0.9 - a * 1.2) + fl, 13.65 + Math.cos(i * 5) * 0.2 * a * 3); m.rotation.set(t * 5 + i, t * 3, 0); });
+  }
+  // dust at every monster's feet + a haze around the giants
+  const em = [];
+  if (!onSet) {
+    em.push({ pos: (b) => [-2.2, -0.8, bzOf(b) + 1], every: 1.6, size: 5.5, spread: 5, rise: 0.9, life: 2.6, drift: [-1.2, -1.5] });
+    em.push({ pos: (b) => [2.2, -0.8, bzOf(b) + 1], every: 1.6, from: 0.8, size: 5.5, spread: 5, rise: 0.9, life: 2.6, drift: [1.2, -1.5] });
+    em.push({ pos: (b) => [0, -0.8, bzOf(b) - 7], every: 0.15, size: 7, spread: 10, rise: 0.6, life: 3, drift: [0, -2.5], alpha: 0.5 });
+    em.push({ pos: (b) => [-8, -1, rzOf(b) + 4], every: 0.12, from: -3, size: 22, spread: 30, rise: 0.5, life: 3.5, drift: [2, -3], alpha: 0.6 });
+    em.push({ pos: (b) => [30, -1, gzOf(b) + 20], every: 0.1, from: -4, size: 70, spread: 140, rise: 0.3, life: 4.5, drift: [4, -4], alpha: 0.7 });
+  } else em.push({ pos: [-40, -1, -60].map((v, i) => v + SETP[i]), every: 0.15, size: 18, spread: 20, rise: 0.5, life: 5, drift: [3, 0], alpha: 0.6 });
+  dust.update(t, em);
+  // camera
+  let cp = lerp3(S.cam[0], S.cam[2], k), cl = lerp3(S.cam[1], S.cam[3], k);
+  const add = (v, o) => v.map((x, i) => x + o[i]);
+  if (onSet) { cp = add(cp, SETP); cl = add(cl, SETP); cp[1] += SET.position.y - SETP[1]; cl[1] += SET.position.y - SETP[1]; }
+  else { cp = add(cp, [0, 0, bz]); cl = add(cl, [0, 0, bz]); }
+  const shake = Math.abs(Math.cos(ph)) ** 12 * (onSet ? 0.04 : 0.18);
+  cam.position.set(cp[0], cp[1] + shake, cp[2]); cam.lookAt(...cl); cam.fov = S.fov; cam.updateProjectionMatrix();
+  if (onSet) { sun.position.set(cl[0] + 20, cl[1] + 40, cl[2] + 40); sun.target.position.set(cl[0], cl[1] - 2, cl[2]); shadowBox(20); }
+  else { const r = si === 0 ? 30 : 160; sun.position.set(cl[0] - 40, cl[1] + 120, cl[2] + 50); sun.target.position.set(cl[0], 0, cl[2]); shadowBox(r); }
+};
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass(W, H));
+// captions: 2–3 word phrases, spoken word in yellow
+let GROUPS = [];
+const caption = (t) => { const g = [...GROUPS].reverse().find((G) => t >= G[0].s - 0.03); if (!g || t > g.at(-1).e + 0.4) return;
+  const p = Math.min(1, (t - g[0].s) / 0.08), size = 104;
+  octx.save(); octx.translate(W / 2, H * 0.66); octx.scale(0.9 + 0.1 * p, 0.9 + 0.1 * p);
+  octx.font = `${size}px Anton`; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  const parts = g.map((w) => w.w.replace(/[.,!?]+$/, "").toUpperCase()), sp = size * 0.28, widths = parts.map((s) => octx.measureText(s).width);
+  let x = -(widths.reduce((a, b) => a + b, 0) + sp * (parts.length - 1)) / 2;
+  parts.forEach((s, i) => { const on = t >= g[i].s - 0.03 && (i === g.length - 1 || t < g[i + 1].s - 0.03);
+    octx.fillStyle = "rgba(20,16,30,0.85)"; octx.fillText(s, x + 5, 7); octx.lineWidth = size * 0.1; octx.strokeStyle = "#141018"; octx.strokeText(s, x, 0);
+    octx.fillStyle = on ? "#ffd23f" : "#ffffff"; octx.fillText(s, x, 0); x += widths[i] + sp; });
+  octx.restore(); };
+window.render = (t) => { render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0); caption(t);
+  const f = Math.min(1, t / 0.1, (DUR - t) / 0.4); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, f)})`; octx.fillRect(0, 0, W, H); } return true; };
+window.DUR = DUR;
+const WORDS = await (await fetch("nar/w10.json")).json();
+// phrase groups: break after a pause, or at 3 words, or before a new sentence-starting word
+const STARTS = /^(in|we|he's|and|so|soup|the)$/i; let cur = [];
+WORDS.forEach((w, i) => { const nx = WORDS[i + 1]; cur.push(w); if (!nx || cur.length === 3 || nx.s - w.e > 0.18 || (STARTS.test(nx.w) && cur.length >= 2)) { GROUPS.push(cur); cur = []; } });
+window.render(+(new URLSearchParams(location.search).get("t") ?? 1)); window.READY = true;
+</script>
+</body>
+</html>

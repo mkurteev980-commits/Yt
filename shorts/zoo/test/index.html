@@ -1,0 +1,225 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Dad's Autocorrect — test (first 10 s)</title>
+<style>
+  @font-face { font-family: "Rubik"; src: url("../roblox/fonts/rubik-latin-800-normal.woff2") format("woff2"); font-weight: 800; }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "../roblox/three.module.js", "three/addons/": "../roblox/jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// "Dad's Autocorrect Moved Our Meeting to the Zoo" — test cut of the first ~10 s (hook, family chat, autocorrect gag).
+// Built on the kit (../kit): avatars v2, office location, cinematic post. ?t=seconds renders one frame.
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "../kit/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeAvatars } from "../kit/avatars.js";
+import { makeWorld } from "../kit/world.js";
+await document.fonts.load("800 80px Rubik", "Hello");
+
+const W = 1080, H = 1920, DUR = 10.2;
+const out = document.getElementById("out"); out.width = W; out.height = H; const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, W / H, 0.02, 900);
+const hemi = new THREE.HemisphereLight("#fff", "#888", 1); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff", 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 8; sun.shadow.blurSamples = 16; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 80 }); scene.add(sun, sun.target);
+const fill = new THREE.PointLight("#fff2e0", 10, 18, 1.2); fill.position.set(0, 5, 3); scene.add(fill);
+const screenLight = new THREE.PointLight("#bcd6ff", 0, 2.5, 1.5); scene.add(screenLight);
+scene.fog = new THREE.Fog("#fff", 500, 900);
+
+const WORLD = makeWorld(THREE), { avatar, pose, act, mix, sm } = makeAvatars(THREE);
+const OFFICE = WORLD.office(); scene.add(OFFICE.group);
+{ const L = WORLD.LOOKS.indoor; scene.background = new THREE.Color("#e9e7e2"); sun.color.set(L.sun[0]); sun.intensity = 2.0; sun.position.set(6, 16, -20); sun.target.position.set(0, 0, 0);
+  hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = 1.7; renderer.toneMappingExposure = 1.0; }
+
+// ---------------- cast ----------------
+const DAD = avatar({ skin: "#f1c7a3", hairKind: "neat", hair: "#4a3324", hairGrey: "#9a8a7c", mustache: "#4a3324", brow: "#3a281c", scale: 1.04,
+  top: { kind: "shirt", c: "#dfe9f6", front: "tie", tee: "#1d2f5e" }, pants: { kind: "slacks", c: "#3a3f4a" }, shoe: "#2a1c14", sole: "#1a120c" });
+const CO1 = avatar({ skin: "#b07a52", hairKind: "curly", hair: "#221a16", top: { kind: "knit", c: "#7a8a5a" }, pants: { kind: "slacks", c: "#2c2f36" } });
+const CO2 = avatar({ skin: "#f4d6bc", hairKind: "fluffy", hair: "#2a1e16", top: { kind: "shirt", c: "#f2d6dc" }, pants: { kind: "slacks", c: "#4a4f5a" } });
+[DAD, CO1, CO2].forEach((A) => scene.add(A.root));
+
+// ---------------- the phone: body, live chat screen, two hands with thumbs ----------------
+const SW = 560, SH = 1154, SCR = document.createElement("canvas"); SCR.width = SW; SCR.height = SH;
+const sg = SCR.getContext("2d"), screenTex = new THREE.CanvasTexture(SCR); screenTex.colorSpace = THREE.SRGBColorSpace; screenTex.anisotropy = 8;
+const F = (px, w = 800) => `${w} ${px}px Rubik, sans-serif`;
+const DRAFT = "Meeting at nine. Don't be late.";
+const KEYS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const keyPos = (ch) => { ch = ch.toLowerCase(); if (ch === " ") return [SW / 2, SH - 60];
+  for (let r = 0; r < 3; r++) { const i = KEYS[r].indexOf(ch); if (i >= 0) { const kw = SW / 10, off = r * kw * 0.5; return [off + kw * i + kw / 2, SH - 400 + 30 + r * 92 + 40]; } } return [SW - 60, SH - 60]; };
+const bubble = (x, y, w, h, col, mine) => { sg.fillStyle = col; sg.beginPath(); sg.roundRect(x, y, w, h, 30); sg.fill();
+  sg.beginPath(); if (mine) { sg.moveTo(x + w - 26, y + h - 6); sg.lineTo(x + w + 10, y + h + 4); sg.lineTo(x + w - 4, y + h - 30); } else { sg.moveTo(x + 26, y + h - 6); sg.lineTo(x - 10, y + h + 4); sg.lineTo(x + 4, y + h - 30); } sg.fill(); };
+const their = (y, name, nameCol, text, a = 1) => { sg.globalAlpha = a; sg.font = F(22, 700); sg.fillStyle = nameCol; sg.fillText(name, 92, y); sg.font = F(30, 600); const w = sg.measureText(text).width + 44;
+  sg.fillStyle = nameCol; sg.beginPath(); sg.arc(52, y + 46, 26, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.font = F(26); sg.textAlign = "center"; sg.fillText(name[0], 52, y + 56); sg.textAlign = "left";
+  bubble(84, y + 12, w, 66, "#ffffff", false); sg.fillStyle = "#1c1e22"; sg.font = F(30, 600); sg.fillText(text, 106, y + 56); sg.globalAlpha = 1; return y + 104; };
+/** st: { typed:0..1, kb:bool, sentAge:s|-1, replies:[ages], glitch:0..1, zoo:bool, zooAge:s, t } */
+const drawPhone = (st) => {
+  sg.textBaseline = "alphabetic"; sg.textAlign = "left";
+  sg.fillStyle = "#eef1f5"; sg.fillRect(0, 0, SW, SH);
+  // status bar + header
+  sg.fillStyle = "#1c1e22"; sg.font = F(26, 700); sg.fillText("8:47", 34, 40); sg.fillRect(SW - 74, 20, 44, 22); sg.fillStyle = "#3fb24a"; sg.fillRect(SW - 71, 23, 30, 16);
+  sg.fillStyle = "#ffffff"; sg.fillRect(0, 56, SW, 104); sg.fillStyle = "rgba(0,0,0,0.08)"; sg.fillRect(0, 160, SW, 2);
+  sg.strokeStyle = "#2f7dd6"; sg.lineWidth = 6; sg.lineCap = "round"; sg.beginPath(); sg.moveTo(40, 92); sg.lineTo(24, 108); sg.lineTo(40, 124); sg.stroke();
+  sg.fillStyle = "#ffb347"; sg.beginPath(); sg.arc(98, 108, 34, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.beginPath(); sg.moveTo(78, 108); sg.lineTo(98, 90); sg.lineTo(118, 108); sg.lineTo(112, 108); sg.lineTo(112, 126); sg.lineTo(84, 126); sg.lineTo(84, 108); sg.fill();
+  sg.fillStyle = "#1c1e22"; sg.font = F(34); sg.fillText("Family", 148, 104); sg.fillStyle = "#7a808a"; sg.font = F(22, 600); sg.fillText("Mom, Dad, Lily, you", 148, 134);
+  // history
+  const bottom = st.kb ? SH - 400 - 92 : SH - 92;
+  let y = 196; y = their(y, "Lily", "#e0559a", "who ate my yogurt"); y = their(y, "Mom", "#3fa86a", "not me");
+  // dad's message
+  if (st.sentAge >= 0) {
+    const k = Math.min(1, st.sentAge / 0.25), lift = (1 - sm(k)) * 120;
+    sg.save(); sg.translate(0, lift); sg.globalAlpha = Math.min(1, k * 2);
+    const bx = SW - 34 - 360, by = y + 10, bw = 360, bh = 120; bubble(bx, by, bw, bh, "#2f7dd6", true);
+    sg.fillStyle = "#ffffff"; sg.font = F(32, 700); const l1 = "Meeting at ", w1 = sg.measureText(l1).width; sg.fillText(l1, bx + 24, by + 50);
+    const wx = bx + 24 + w1, wy = by + 50, g = st.glitch;
+    if (!st.zoo) {
+      if (g > 0) { const j = (Math.sin(st.t * 97) * 0.5 + 0.5) * 10 * g; sg.fillStyle = "rgba(255,40,80,0.9)"; sg.fillText("nine.", wx - j, wy); sg.fillStyle = "rgba(40,240,255,0.9)"; sg.fillText("nine.", wx + j, wy + 2); }
+      sg.fillStyle = "#ffffff"; sg.fillText("nine.", wx, wy);
+      if (g > 0.2) for (let i = 0; i < 6; i++) { const r = Math.sin(st.t * 53 + i * 7.1) * 0.5 + 0.5; sg.fillStyle = i % 2 ? "rgba(255,255,255,0.8)" : "rgba(10,20,60,0.8)"; sg.fillRect(wx - 10 + r * 80, wy - 34 + (i * 9) % 40, 20 + r * 50, 5 + (i % 3) * 3); }
+    } else {
+      const p = 1 + 0.35 * Math.exp(-st.zooAge * 7) * Math.cos(st.zooAge * 30);
+      sg.save(); sg.translate(wx + 46, wy - 12); sg.scale(p, p); sg.font = F(40); sg.textAlign = "center"; sg.lineJoin = "round"; sg.lineWidth = 8; sg.strokeStyle = "#101010"; sg.strokeText("ZOO.", 0, 14); sg.fillStyle = "#ffd23f"; sg.fillText("ZOO.", 0, 14); sg.restore();
+    }
+    sg.fillStyle = "#ffffff"; sg.font = F(32, 700); sg.textAlign = "left"; sg.fillText("Don't be late.", bx + 24, by + 94);
+    sg.fillStyle = "#7a808a"; sg.font = F(20, 600); sg.textAlign = "right"; sg.fillText(st.zoo ? "Edited by autocorrect" : "Delivered", SW - 40, by + bh + 34); sg.textAlign = "left";
+    if (st.zoo) { const a = Math.min(1, st.zooAge / 0.15); sg.globalAlpha = a; sg.fillStyle = "#1c1e22"; sg.beginPath(); sg.roundRect(SW - 400, by - 64, 366, 52, 26); sg.fill();
+      sg.fillStyle = "#ffffff"; sg.font = F(24, 700); sg.fillText("Autocorrect:  nine  →  ZOO", SW - 380, by - 30); }
+    sg.restore(); y = by + bh + 60;
+    // replies
+    const R = [["Mom", "#3fa86a", "ok!"], ["Lily", "#e0559a", "dad we're a family"]];
+    (st.replies ?? []).forEach((age, i) => { if (age >= 0) y = their(y, R[i][0], R[i][1], R[i][2], Math.min(1, age / 0.2)); });
+  }
+  // input bar
+  sg.fillStyle = "#ffffff"; sg.fillRect(0, bottom, SW, 92); sg.fillStyle = "#f0f2f5"; sg.beginPath(); sg.roundRect(20, bottom + 16, SW - 120, 60, 30); sg.fill();
+  const draft = st.sentAge >= 0 ? "" : DRAFT.slice(0, Math.floor(st.typed * DRAFT.length));
+  sg.font = F(24, 600); sg.fillStyle = draft ? "#1c1e22" : "#9aa0aa"; let dt = draft || "Message"; while (sg.measureText(dt).width > SW - 170) dt = dt.slice(1);
+  sg.fillText(dt, 42, bottom + 54); if (draft && Math.floor(st.t * 3) % 2 === 0) { sg.fillStyle = "#2f7dd6"; sg.fillRect(44 + sg.measureText(dt).width, bottom + 30, 3, 32); }
+  sg.fillStyle = "#2f7dd6"; sg.beginPath(); sg.arc(SW - 52, bottom + 46, 30, 0, 7); sg.fill(); sg.fillStyle = "#fff"; sg.beginPath(); sg.moveTo(SW - 64, bottom + 34); sg.lineTo(SW - 38, bottom + 46); sg.lineTo(SW - 64, bottom + 58); sg.fill();
+  // keyboard
+  if (st.kb) {
+    sg.fillStyle = "#d3d7dd"; sg.fillRect(0, SH - 400, SW, 400);
+    const cur = draft.length ? DRAFT[draft.length - 1] : null, hot = cur ? keyPos(cur) : null;
+    KEYS.forEach((row, r) => { const kw = SW / 10, off = r * kw * 0.5; [...row].forEach((ch, i) => { const x = off + kw * i + 4, y2 = SH - 400 + 30 + r * 92;
+      const isHot = hot && Math.abs(hot[0] - (x - 4 + kw / 2)) < 1 && Math.abs(hot[1] - (y2 + 40)) < 1;
+      sg.fillStyle = isHot ? "#9fb8d8" : "#ffffff"; sg.beginPath(); sg.roundRect(x, y2, kw - 8, 80, 10); sg.fill(); sg.fillStyle = "#1c1e22"; sg.font = F(30, 600); sg.textAlign = "center"; sg.fillText(ch, x + kw / 2 - 4, y2 + 52); sg.textAlign = "left"; }); });
+    sg.fillStyle = cur === " " ? "#9fb8d8" : "#ffffff"; sg.beginPath(); sg.roundRect(SW / 2 - 150, SH - 96, 300, 72, 10); sg.fill();
+  }
+  // whole-screen glitch bands
+  if (st.glitch > 0.4 && !st.zoo) for (let i = 0; i < 5; i++) { const yy = ((Math.sin(st.t * 31 + i * 3.3) * 0.5 + 0.5) * SH) | 0, hh = 10 + i * 6; sg.drawImage(SCR, 0, yy, SW, hh, (Math.sin(st.t * 77 + i) * 30) | 0, yy, SW, hh); }
+  screenTex.needsUpdate = true;
+};
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 4, r);
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.6, ...o });
+const RIG = new THREE.Group(); scene.add(RIG);
+const PHONE = new THREE.Group(); RIG.add(PHONE);
+{ const body = new THREE.Mesh(rbox(0.72, 1.46, 0.09, 0.09), std({ color: "#16181d", roughness: 0.3, metalness: 0.5 })); body.castShadow = true; PHONE.add(body);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.36), new THREE.MeshBasicMaterial({ map: screenTex, color: "#d8d8d8", toneMapped: false })); scr.position.z = 0.047; PHONE.add(scr);
+  const notch = new THREE.Mesh(rbox(0.16, 0.035, 0.01, 0.015), std({ color: "#000" })); notch.position.set(0, 0.645, 0.049); PHONE.add(notch); }
+const skinM = std({ color: "#f1c7a3", roughness: 0.55 }), cuffM = std({ color: "#dfe9f6", roughness: 0.9 });
+const HANDS = [-1, 1].map((s) => { const h = new THREE.Group(); RIG.add(h);
+  const palm = new THREE.Mesh(rbox(0.24, 0.5, 0.26, 0.08), skinM); palm.position.set(s * 0.39, -0.36, -0.07); palm.castShadow = true; h.add(palm);
+  const cuff = new THREE.Mesh(rbox(0.38, 0.5, 0.38, 0.06), cuffM); cuff.position.set(s * 0.46, -0.82, -0.2); cuff.rotation.x = 0.5; h.add(cuff);
+  const thumb = new THREE.Mesh(rbox(0.11, 0.28, 0.11, 0.05), skinM); thumb.castShadow = true; h.add(thumb); h.userData.thumb = thumb; return h; });
+const SCRW = 0.66, SCRH = 1.36;
+const thumbTo = (h, s, px, py, press) => { // px,py in screen pixels
+  const x = (px / SW - 0.5) * SCRW, y = (0.5 - py / SH) * SCRH;
+  h.userData.thumb.position.set(x + s * 0.03, y - 0.13, 0.1 - press * 0.035); h.userData.thumb.rotation.set(0.2, 0, s * -0.5); };
+
+// ---------------- timeline ----------------
+const T_TYPE0 = 0.5, T_TYPE1 = 2.85, T_SEND = 3.35, T_R1 = 4.3, T_R2 = 4.75, T_GL0 = 7.5, T_ZOO = 8.16;
+const SHOTS = [
+  { t: 0, name: "type", cam: [[0.55, 2.55, 6.0], [0.3, 2.0, 3.2], [0.4, 2.45, 5.5], [0.3, 2.05, 3.2]], fov: 40 },
+  { t: 3.1, name: "chat", cam: [[0.3, 2.35, 5.05], [0.3, 2.25, 3.2], [0.3, 2.33, 4.85], [0.3, 2.27, 3.2]], fov: 40 },
+  { t: 5.0, name: "dad", cam: [[1.6, 3.1, 4.6], [0.0, 2.55, -1.6], [1.2, 3.0, 3.9], [0.0, 2.6, -1.6]], fov: 40 },
+  { t: 6.6, name: "glitch", cam: [[0.3, 2.3, 5.0], [0.3, 2.25, 3.2], [0.3, 2.4, 4.55], [0.3, 2.38, 3.2]], fov: 40 },
+];
+const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), focusPt = new THREE.Vector3();
+const render3D = (t) => {
+  let si = SHOTS.length - 1; while (si > 0 && t < SHOTS[si].t) si--;
+  const S = SHOTS[si], t1 = SHOTS[si + 1]?.t ?? DUR, k = sm((t - S.t) / (t1 - S.t)); WORLD.tick(t);
+  const shake = S.name === "glitch" && t > T_ZOO && t < T_ZOO + 0.4 ? Math.sin(t * 90) * 0.012 * (1 - (t - T_ZOO) / 0.4) : 0;
+  cam.position.set(...lerp3(S.cam[0], S.cam[2], k)); cam.position.x += shake; cam.lookAt(...lerp3(S.cam[1], S.cam[3], k)); cam.fov = S.fov; cam.updateProjectionMatrix();
+  // phone + hands
+  const phoneShot = S.name !== "dad"; RIG.visible = phoneShot; screenLight.intensity = phoneShot ? 1.2 : 0;
+  RIG.position.set(0.3, 2.2 + Math.sin(t * 1.3) * 0.006, 3.2); RIG.rotation.set(-0.12 + Math.sin(t * 0.9) * 0.01, Math.sin(t * 0.7) * 0.015, 0); screenLight.position.set(0.3, 2.3, 3.6);
+  const typing = t >= T_TYPE0 && t < T_TYPE1, typed = Math.max(0, Math.min(1, (t - T_TYPE0) / (T_TYPE1 - T_TYPE0)));
+  const kb = t < T_SEND + 0.3 && S.name === "type" || (S.name === "chat" && t < T_SEND + 0.2);
+  drawPhone({ t, typed, kb, sentAge: t >= T_SEND ? t - T_SEND : -1, replies: [t - T_R1, t - T_R2], glitch: Math.max(0, Math.min(1, (t - T_GL0) / (T_ZOO - T_GL0))) * (t > T_GL0 ? 1 : 0), zoo: t >= T_ZOO, zooAge: t - T_ZOO });
+  const n = Math.floor(typed * DRAFT.length), ch = DRAFT[Math.max(0, n - 1)], [kx, ky] = keyPos(ch ?? "a"), press = typing ? Math.max(0, Math.sin(t * 40)) : 0;
+  const sendTap = t > T_SEND - 0.25 && t < T_SEND + 0.1;
+  HANDS.forEach((h, i) => { const s = i ? 1 : -1, mine = (kx > SW / 2) === (s > 0);
+    if (typing && mine) thumbTo(h, s, kx, ky, press);
+    else if (sendTap && s > 0) thumbTo(h, s, SW - 52, (kb ? SH - 400 - 92 : SH - 92) + 46, Math.max(0, Math.sin((t - T_SEND + 0.25) * 18)));
+    else thumbTo(h, s, s < 0 ? 70 : SW - 70, SH - 120, 0); });
+  // people
+  const show = (A, p) => { A.root.visible = true; pose(A, p, t); };
+  const sit = (x, ph) => ({ pos: [x + 0.1, -2.5], yaw: Math.PI, y: 0.05, legs: [-1.5, -1.5], armL: [-1.25 + Math.sin(t * 13 + ph) * 0.05, 0.06], armR: [-1.25 + Math.sin(t * 11 + ph) * 0.05, 0.06], head: [0.05, Math.sin(t * 0.7 + ph) * 0.1, 0] });
+  show(CO1, sit(-4.2, 0)); show(CO2, sit(4.2, 2));
+  if (S.name === "dad") {
+    const u = t - S.t; let p = { pos: [0, -1.6], yaw: 0.25, ex: "smirk", look: 0, ...act.idle(u) };
+    p = mix(p, { armL: [-1.55, -0.65], armR: [-1.35, -0.2], head: [0.12, -0.2, 0], ex: "smirk" }, sm((u - 0.65) / 0.25));         // taps his watch: "don't be late"
+    if (u > 0.9) p.armR = [-1.35 + Math.max(0, Math.sin((u - 0.9) * 16)) * 0.12, -0.2];
+    show(DAD, p); focusPt.set(0, 3.0, -1.4);
+  } else { DAD.root.visible = true; pose(DAD, { pos: [0, -1.6], yaw: 0.15, ...act.idle(t) }, t); focusPt.set(0.3, 2.25, 3.2); }
+  bokeh.uniforms.focus.value = cam.position.distanceTo(focusPt);
+  bokeh.uniforms.aperture.value = phoneShot ? 0.008 : 0.0045;
+  return S;
+};
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }));
+composer.setPixelRatio(1); composer.setSize(W, H); composer.addPass(new RenderPass(scene, cam));
+const ao = new GTAOPass(scene, cam, W / 2, H / 2); ao.blendIntensity = 0.6; ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1, scale: 1, samples: 8 }); composer.addPass(ao);
+const bokeh = new BokehPass(scene, cam, { focus: 2, aperture: 0.01, maxblur: 0.012 }); composer.addPass(bokeh);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.18, 0.5, 0.92)); composer.addPass(new OutputPass());
+const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uFlash; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){ vec3 x = texture2D(tDiffuse, vUv).rgb; float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
+      x += vec3(-0.015, 0.005, 0.025) * (1.0 - l) + vec3(0.03, 0.012, -0.02) * l; x = mix(vec3(l), x, 1.1); x = (x - 0.5) * 1.06 + 0.5;
+      x *= mix(0.8, 1.0, smoothstep(0.95, 0.35, distance(vUv, vec2(0.5)) * 1.05)); x += (hash(vUv * 900.0 + uTime) - 0.5) * 0.022;
+      x = mix(x, vec3(1.0), uFlash); gl_FragColor = vec4(clamp(x, 0.0, 1.0), 1.0); }` });
+composer.addPass(grade); composer.addPass(new SMAAPass(W, H));
+
+// ---------------- 2D overlays ----------------
+let WORDS = [];
+const stroke = (txt, x, y, px, fill, lw = 16) => { octx.font = `800 ${px}px Rubik`; octx.lineJoin = "round"; octx.lineWidth = lw; octx.strokeStyle = "#111"; octx.strokeText(txt, x, y); octx.fillStyle = fill; octx.fillText(txt, x, y); };
+const KEY = { zoo: "#ffd23f", nine: "#7fd0ff", text: "#7fd0ff", happens: "#ffd23f", real: "#ffd23f", autocorrect: "#ff6a6a", late: "#ff6a6a" };
+const drawCaption = (t) => {
+  const w = [...WORDS].reverse().find((x) => t >= x.s - 0.03); if (!w || t > w.e + 0.35) return;
+  const txt = w.w.replace(/[.,!?:]+$/g, ""), p = Math.min(1, (t - w.s) / 0.12), s = 1.16 - 0.16 * (1 - (1 - p) ** 3);
+  octx.save(); octx.translate(W / 2, H * 0.84); octx.scale(s, s); octx.textAlign = "center"; octx.textBaseline = "middle"; octx.shadowColor = "rgba(0,0,0,0.4)"; octx.shadowBlur = 12;
+  stroke(txt, 0, 0, 100, KEY[txt.toLowerCase()] ?? "#ffffff", 18); octx.restore();
+};
+const drawHook = (t) => { if (t > 3.05) return; const a = Math.min(1, t / 0.2, (3.05 - t) / 0.2), pop = 1 + 0.15 * Math.exp(-t * 8);
+  octx.save(); octx.globalAlpha = a; octx.translate(W / 2, H * 0.11); octx.scale(pop, pop); octx.rotate(-0.025); octx.textAlign = "center"; octx.textBaseline = "middle";
+  octx.fillStyle = "#ffd23f"; octx.beginPath(); octx.roundRect(-470, -100, 940, 210, 30); octx.fill(); octx.lineWidth = 8; octx.strokeStyle = "#111"; octx.stroke();
+  octx.fillStyle = "#111"; octx.font = "800 78px Rubik"; octx.fillText("Whatever you text", 0, -30); octx.fillText("happens.", 0, 52); octx.restore(); };
+window.render = (t) => {
+  grade.uniforms.uTime.value = t; grade.uniforms.uFlash.value = t > T_ZOO && t < T_ZOO + 0.18 ? 0.7 * (1 - (t - T_ZOO) / 0.18) : 0;
+  const S = render3D(t); composer.render(); octx.drawImage(renderer.domElement, 0, 0);
+  if (S.name !== "dad") { const gb = octx.createLinearGradient(0, H * 0.7, 0, H); gb.addColorStop(0, "rgba(0,0,0,0)"); gb.addColorStop(0.45, "rgba(0,0,0,0.5)"); gb.addColorStop(1, "rgba(0,0,0,0.6)"); octx.fillStyle = gb; octx.fillRect(0, H * 0.7, W, H * 0.3); }
+  drawHook(t); drawCaption(t);
+  const f = Math.min(1, t / 0.15, (DUR - t) / 0.25); if (f < 1) { octx.fillStyle = `rgba(0,0,0,${1 - Math.max(0, f)})`; octx.fillRect(0, 0, W, H); }
+  return true;
+};
+window.DUR = DUR;
+WORDS = await (await fetch("voice/words.json")).json();
+window.render(parseFloat(new URLSearchParams(location.search).get("t") ?? "1")); window.READY = true;
+</script>
+</body>
+</html>

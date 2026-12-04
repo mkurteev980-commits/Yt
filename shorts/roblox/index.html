@@ -1,0 +1,486 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Roblox: как всё началось</title>
+<style>
+  @font-face { font-family: "Rubik"; src: url("fonts/rubik-cyrillic-800-normal.woff2") format("woff2"); font-weight: 800; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "Rubik"; src: url("fonts/rubik-latin-800-normal.woff2") format("woff2"); font-weight: 800; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212; }
+  html,body{margin:0;background:#000;overflow:hidden} canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "three": "./three.module.js", "three/addons/": "./jsm/" } }</script>
+</head>
+<body>
+<canvas id="out"></canvas>
+<script type="module">
+// "Roblox: как всё началось" — ~37 s vertical short in the blocky-town format. Our own block figures (no Roblox
+// characters or logos), a classroom of old computers, a field where a sign gets built and renamed, a crowd.
+// render(t) is a pure function of time; frames are captured by capture.mjs.
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "./addons/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { makeFigures } from "./figures.js";
+await Promise.all([document.fonts.load("800 80px Rubik", "Привет"), document.fonts.load("800 80px Rubik", "Hello")]); // canvas textures below need the font
+
+const W = 1080, H = 1920, DUR = 37.35;
+const out = document.getElementById("out"); out.width = W; out.height = H;
+const octx = out.getContext("2d");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, W / H, 0.05, 900);
+
+// ---------------- helpers ----------------
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const easeOut = (x) => 1 - (1 - clamp01(x)) ** 3;
+const backOut = (x) => { x = clamp01(x); const c = 1.8; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+const L3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const tex = (w, h, draw, rep = [1, 1]) => {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); t.anisotropy = 8; return t;
+};
+const noisy = (base, spread, n, size) => (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { g.fillStyle = spread[Math.floor(rnd() * spread.length)]; g.globalAlpha = 0.35 + rnd() * 0.4; g.fillRect(rnd() * w, rnd() * h, size * (0.5 + rnd()), size * (0.5 + rnd())); }
+  g.globalAlpha = 1;
+};
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, ...o });
+const mesh = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; return m; };
+const rbox = (w, h, d, r = 0.04) => new RoundedBoxGeometry(w, h, d, 3, r);
+const group = (parent = scene) => { const g = new THREE.Group(); parent.add(g); return g; };
+const { figure, pose } = makeFigures({ THREE, scene, tex, noisy, std, mesh, rbox });
+
+// ---------------- lights ----------------
+const hemi = new THREE.HemisphereLight("#d6ecff", "#6f8a52", 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff4e0", 3.0);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const screenGlow = new THREE.PointLight("#8fc8ff", 0, 7, 1.6); scene.add(screenGlow);
+const bulbLight = new THREE.PointLight("#ffd27a", 0, 9, 1.4); scene.add(bulbLight);
+scene.fog = new THREE.Fog("#bfe0fb", 60, 260);
+const skyTex = (stops) => tex(512, 1024, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); stops.forEach(([k, c]) => gr.addColorStop(k, c)); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+const SKY_DAY = skyTex([[0, "#2a74d8"], [0.6, "#6fb2f2"], [1, "#cfe8fc"]]);
+const LOOKS = {
+  //            background     fog        sun col   sunI  sun dir         hemi sky / ground / I         exposure
+  classDay:   { bg: "#e9dcc8", fog: null, sun: "#fff0d8", sunI: 3.2, dir: [-30, 22, 14], hemi: ["#fff4e6", "#a08a70", 1.25], exp: 1.0 },
+  night:      { bg: "#0d1426", fog: null, sun: "#6f86c8", sunI: 0.25, dir: [-30, 22, 14], hemi: ["#3a4a78", "#141826", 0.28], exp: 1.05 },
+  field:      { bg: SKY_DAY, fog: "#cfe8fc", sun: "#fff4e0", sunI: 3.2, dir: [-28, 40, 26], hemi: ["#d6ecff", "#6f8a52", 1.15], exp: 0.9 },
+  evening:    { bg: "#2c2440", fog: null, sun: "#ffb27a", sunI: 2.0, dir: [-30, 14, 10], hemi: ["#ffd8c0", "#5a4a5a", 0.8], exp: 1.05 },
+};
+const applyLook = (name) => {
+  const L = LOOKS[name];
+  scene.background = typeof L.bg === "string" ? new THREE.Color(L.bg) : L.bg;
+  if (L.fog) { scene.fog.color.set(L.fog); scene.fog.near = 60; scene.fog.far = 260; } else { scene.fog.near = 500; scene.fog.far = 900; }
+  sun.color.set(L.sun); sun.intensity = L.sunI; sun.position.set(...L.dir); sun.target.position.set(0, 0, 0);
+  hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
+  renderer.toneMappingExposure = L.exp;
+};
+
+// ---------------- the computer screen (one animated canvas, re-drawn per frame) ----------------
+const SCR = document.createElement("canvas"); SCR.width = 640; SCR.height = 480;
+const sg = SCR.getContext("2d"); const screenTex = new THREE.CanvasTexture(SCR); screenTex.colorSpace = THREE.SRGBColorSpace;
+const FONT = (px) => `800 ${px}px Rubik`;
+const winChrome = (title) => {
+  sg.fillStyle = "#c0c0c0"; sg.fillRect(0, 0, 640, 480);
+  sg.fillStyle = "#1c3c8c"; sg.fillRect(8, 8, 624, 40); sg.fillStyle = "#fff"; sg.font = FONT(24); sg.textBaseline = "middle"; sg.fillText(title, 22, 29);
+  for (let i = 0; i < 3; i++) { sg.fillStyle = "#c0c0c0"; sg.fillRect(540 + i * 30, 14, 24, 28); }
+  sg.fillStyle = "#f6f6ee"; sg.fillRect(14, 56, 612, 410);
+  sg.strokeStyle = "rgba(60,90,160,0.18)"; sg.lineWidth = 1; for (let x = 14; x < 626; x += 34) { sg.beginPath(); sg.moveTo(x, 56); sg.lineTo(x, 466); sg.stroke(); } for (let y = 56; y < 466; y += 34) { sg.beginPath(); sg.moveTo(14, y); sg.lineTo(626, y); sg.stroke(); }
+};
+const ramp = () => { sg.fillStyle = "#7a8798"; sg.beginPath(); sg.moveTo(14, 170); sg.lineTo(330, 400); sg.lineTo(14, 400); sg.closePath(); sg.fill(); sg.fillStyle = "#5c6878"; sg.fillRect(14, 400, 612, 66); };
+const RAMP = (u) => [lerp(40, 330, u), lerp(170, 400, u)];  // point along the ramp surface
+/** mode: "lesson" — a ball on a ramp and a pendulum; "crash" — a drawn car rolls down and smashes into a wall
+ *  (u = time since start, impact at u = 1); "game" — a little blocky 3D-ish game world */
+const drawScreen = (mode, u) => {
+  if (mode === "lesson") {
+    winChrome("Физика — урок 7"); ramp();
+    const k = (u * 0.45) % 1, [x, y] = RAMP(ease(k)); sg.fillStyle = "#e0463a"; sg.beginPath(); sg.arc(x, y - 22, 20, 0, Math.PI * 2); sg.fill();
+    const a = Math.sin(u * 2.6) * 0.7, px = 480, py = 80; sg.strokeStyle = "#333"; sg.lineWidth = 4; sg.beginPath(); sg.moveTo(px, py); sg.lineTo(px + Math.sin(a) * 200, py + Math.cos(a) * 200); sg.stroke();
+    sg.fillStyle = "#2f7dd6"; sg.beginPath(); sg.arc(px + Math.sin(a) * 200, py + Math.cos(a) * 200, 24, 0, Math.PI * 2); sg.fill();
+    sg.fillStyle = "#333"; sg.font = FONT(26); sg.fillText("v = 2,4 м/с", 400, 340); sg.fillText("g = 9,8", 400, 375);
+  } else if (mode === "crash") {
+    winChrome("Физика — урок 7"); ramp();
+    sg.fillStyle = "#b44d36"; for (let r = 0; r < 6; r++) for (let c = 0; c < 2; c++) { if (u > 1 && r < 3 && hash(r * 3 + c) > 0.3) continue; sg.fillRect(540 + c * 40 + (r % 2) * 10, 400 - (r + 1) * 36, 38, 34); }
+    if (u < 1) {
+      const k = u * u, [x, y] = u < 0.62 ? RAMP(k / 0.3844) : [lerp(330, 525, (u - 0.62) / 0.38), 400];
+      const ang = u < 0.62 ? 0.63 : 0; sg.save(); sg.translate(x, y); sg.rotate(ang);
+      sg.fillStyle = "#2f9a4a"; sg.fillRect(-60, -58, 120, 36); sg.fillRect(-30, -86, 64, 30); sg.fillStyle = "#9fd8ff"; sg.fillRect(-22, -80, 22, 20); sg.fillRect(6, -80, 22, 20);
+      sg.fillStyle = "#222"; for (const wx of [-36, 36]) { sg.beginPath(); sg.arc(wx, -20, 18, 0, Math.PI * 2); sg.fill(); }
+      sg.fillStyle = "#ffd23f"; sg.font = FONT(22); sg.fillText("→", 40, -110); sg.restore();
+    } else {
+      const v = u - 1;                                                         // debris + bricks flying
+      for (let i = 0; i < 16; i++) { const vx = (hash(i) - 0.7) * 520, vy = -200 - hash(i + 9) * 420, x = 520 + vx * v, y = 360 + vy * v + 700 * v * v;
+        if (y > 470) continue; sg.save(); sg.translate(x, y); sg.rotate(v * (hash(i + 4) * 14 - 7));
+        sg.fillStyle = i % 4 === 0 ? "#222" : i % 3 ? "#2f9a4a" : "#b44d36"; sg.fillRect(-14, -10, 28, 20); sg.restore(); }
+      if (v < 0.35) { sg.fillStyle = `rgba(255,220,80,${1 - v / 0.35})`; sg.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 50 : 130 * (0.6 + v), a = (i / 16) * Math.PI * 2; sg.lineTo(530 + Math.cos(a) * r, 360 + Math.sin(a) * r); } sg.fill();
+        sg.fillStyle = "#e0463a"; sg.font = FONT(64); sg.fillText("БАХ!", 360, 140); }
+      else { sg.fillStyle = "#e0463a"; sg.font = FONT(64); sg.fillText("БАХ!", 360, 140); }
+    }
+  } else if (mode === "game") {
+    const gr = sg.createLinearGradient(0, 0, 0, 480); gr.addColorStop(0, "#5ea6ee"); gr.addColorStop(1, "#bfe0fb"); sg.fillStyle = gr; sg.fillRect(0, 0, 640, 480);
+    sg.fillStyle = "#4fa83a"; sg.fillRect(0, 300, 640, 180);
+    const iso = (x, y, z, s, col) => { const X = 320 + (x - z) * s * 0.9 - u * 30 % (s * 1.8), Y = 300 + (x + z) * s * 0.45 - y * s;
+      sg.fillStyle = col; sg.fillRect(X - s * 0.9, Y - s, s * 1.8, s); sg.fillStyle = "rgba(0,0,0,0.2)"; sg.fillRect(X - s * 0.9, Y - s * 0.15, s * 1.8, s * 0.15); };
+    const cols = ["#e0463a", "#ffd23f", "#2f7dd6", "#7dff6a", "#ff8a3a"];
+    for (let i = 0; i < 26; i++) iso((i % 7) - 3, Math.floor(i / 7), -2, 34, cols[i % 5]);
+    const hop = Math.abs(Math.sin(u * 6)) * 30; sg.fillStyle = "#2b2f38"; sg.fillRect(300, 330 - hop, 40, 50); sg.fillStyle = "#f1c7a3"; sg.fillRect(304, 296 - hop, 32, 32);
+    sg.fillStyle = "#fff"; sg.font = FONT(30); sg.fillText("★ 1250", 470, 40);
+  }
+  // CRT: scanlines + vignette
+  sg.fillStyle = "rgba(0,0,0,0.10)"; for (let y = 0; y < 480; y += 4) sg.fillRect(0, y, 640, 2);
+  const vg = sg.createRadialGradient(320, 240, 160, 320, 240, 420); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.45)"); sg.fillStyle = vg; sg.fillRect(0, 0, 640, 480);
+  screenTex.needsUpdate = true;
+};
+const screenMat = new THREE.MeshStandardMaterial({ map: screenTex, emissive: "#ffffff", emissiveMap: screenTex, emissiveIntensity: 0.55, roughness: 0.25 });
+
+// ---------------- the classroom ----------------
+const CLASS = group();
+{
+  const floorT = tex(512, 512, (g, w, h) => { for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) { const k = hash(x * 7 + y); g.fillStyle = k < 0.33 ? "#b98a5a" : k < 0.66 ? "#a97a4c" : "#c39563"; g.fillRect(x + ((y / 64) % 2) * 64, y, 126, 62); g.fillRect(x + ((y / 64) % 2) * 64 - 128, y, 126, 62); } }, [6, 6]);
+  const floor = mesh(new THREE.PlaneGeometry(30, 30), std({ map: floorT, roughness: 0.6 }), false); floor.rotation.x = -Math.PI / 2; CLASS.add(floor);
+  const wallM = std({ color: "#e8dcc4", roughness: 0.9 }), trimM = std({ color: "#7a9a6a" });
+  const back = mesh(new THREE.BoxGeometry(30, 9, 0.3), wallM, false); back.position.set(0, 4.5, -6.2); CLASS.add(back);
+  const rear = mesh(new THREE.BoxGeometry(30, 9, 0.3), wallM, false); rear.position.set(0, 4.5, 10); CLASS.add(rear);
+  const dado = mesh(new THREE.BoxGeometry(30, 1.4, 0.32), trimM, false); dado.position.set(0, 0.7, -6.18); CLASS.add(dado);
+  for (const s of [-1, 1]) { const side = mesh(new THREE.BoxGeometry(0.3, 9, 30), wallM, false); side.position.set(s * 8.2, 4.5, 6); CLASS.add(side);
+    const d2 = mesh(new THREE.BoxGeometry(0.32, 1.4, 30), trimM, false); d2.position.set(s * 8.18, 0.7, 6); CLASS.add(d2); }
+  // windows in the left wall (light comes from here)
+  const winT = tex(256, 256, (g) => { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "#8fc4ee"); gr.addColorStop(1, "#d9eefc"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = "#f4f4f2"; g.fillRect(122, 0, 12, 256); g.fillRect(0, 122, 256, 12); g.strokeStyle = "#f4f4f2"; g.lineWidth = 16; g.strokeRect(0, 0, 256, 256); });
+  CLASS.userData.windows = [];
+  for (const z of [-3.2, 1.5, 6.2]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.8), new THREE.MeshBasicMaterial({ map: winT })); w.rotation.y = Math.PI / 2; w.position.set(-8.03, 3.4, z); CLASS.add(w); CLASS.userData.windows.push(w); }
+  // chalkboard
+  const boardT = tex(1024, 400, (g, w, h) => {
+    g.fillStyle = "#24493a"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(255,255,255,0.05)"; for (let i = 0; i < 400; i++) g.fillRect(hash(i) * w, hash(i + 1) * h, 30, 6);
+    g.fillStyle = "rgba(245,245,235,0.92)"; g.font = FONT(84); g.textBaseline = "middle"; g.fillText("ФИЗИКА", 60, 100);
+    g.font = FONT(60); g.fillText("F = m · a", 80, 230); g.fillText("v = s / t", 560, 230);
+    g.strokeStyle = "rgba(245,245,235,0.8)"; g.lineWidth = 6; g.beginPath(); g.moveTo(560, 330); g.lineTo(900, 330); g.moveTo(600, 330); g.lineTo(860, 80); g.stroke();
+    g.beginPath(); g.arc(700, 205, 20, 0, Math.PI * 2); g.stroke();
+  });
+  const frame = mesh(new THREE.BoxGeometry(7.6, 3.2, 0.12), std({ color: "#8a6a4a" }), false); frame.position.set(0, 3.6, -6.0); CLASS.add(frame);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(7.3, 2.9), std({ map: boardT, roughness: 0.95 })); board.position.set(0, 3.6, -5.93); CLASS.add(board);
+  const clockT = tex(256, 256, (g) => { g.fillStyle = "#fff"; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.fill(); g.strokeStyle = "#333"; g.lineWidth = 12; g.stroke();
+    g.lineWidth = 8; g.beginPath(); g.moveTo(128, 128); g.lineTo(128, 50); g.moveTo(128, 128); g.lineTo(185, 150); g.stroke(); });
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), std({ map: clockT })); clock.position.set(5.4, 6.0, -6.03); CLASS.add(clock);
+  // teacher's desk
+  const tdesk = mesh(rbox(3.0, 1.3, 1.3, 0.05), std({ color: "#8a5a36" })); tdesk.position.set(-4.4, 0.65, -4.4); CLASS.add(tdesk);
+  const globe = mesh(new THREE.SphereGeometry(0.35, 24, 16), std({ color: "#3a8ad6" })); globe.position.set(-5.2, 1.7, -4.4); CLASS.add(globe);
+  const stand = mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.3, 12), std({ color: "#c9a34a", metalness: 0.6 })); stand.position.set(-5.2, 1.43, -4.4); CLASS.add(stand);
+}
+// student desks with old beige computers: three in a row
+const deskM = std({ color: "#c9a36a", roughness: 0.6 }), beige = std({ color: "#ddd3bc", roughness: 0.55 }), chairM = std({ color: "#3a78c2", roughness: 0.5 });
+const DESKS = [-2.7, 0, 2.7].map((x) => {
+  const g = group(CLASS); g.position.set(x, 0, 0);
+  const top = mesh(rbox(2.3, 0.12, 1.3, 0.03), deskM); top.position.set(0, 1.42, 0); g.add(top);
+  for (const [lx, lz] of [[-1.05, -0.55], [1.05, -0.55], [-1.05, 0.55], [1.05, 0.55]]) { const l = mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), std({ color: "#555a60", metalness: 0.5 })); l.position.set(lx, 0.7, lz); g.add(l); }
+  const crt = mesh(rbox(1.15, 0.95, 0.95, 0.08), beige); crt.position.set(0, 1.48 + 0.48 + 0.12, -0.2); g.add(crt);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.66), screenMat); scr.position.set(0, 1.48 + 0.5 + 0.12, 0.282); g.add(scr);
+  const base = mesh(rbox(0.7, 0.12, 0.6, 0.03), beige); base.position.set(0, 1.54, -0.2); g.add(base);
+  const kb = mesh(rbox(0.9, 0.06, 0.32, 0.02), beige); kb.position.set(0, 1.51, 0.4); g.add(kb);
+  const seat = mesh(rbox(1.0, 0.12, 0.9, 0.04), chairM); seat.position.set(0, 0.7, 1.1); g.add(seat);
+  const backr = mesh(rbox(1.0, 0.9, 0.1, 0.04), chairM); backr.position.set(0, 1.25, 1.55); g.add(backr);
+  for (const [lx, lz] of [[-0.42, 0.72], [0.42, 0.72], [-0.42, 1.48], [0.42, 1.48]]) { const l = mesh(new THREE.BoxGeometry(0.07, 0.7, 0.07), std({ color: "#555a60", metalness: 0.5 })); l.position.set(lx, 0.35, lz); g.add(l); }
+  return { g, scr, x };
+});
+const notebook = mesh(rbox(0.55, 0.05, 0.42, 0.01), std({ map: tex(256, 200, (g) => { g.fillStyle = "#f2c94c"; g.fillRect(0, 0, 256, 200); g.fillStyle = "#fff"; g.fillRect(30, 40, 196, 60); g.fillStyle = "#333"; g.font = FONT(30); g.fillText("ДЗ", 104, 82); }) }));
+CLASS.add(notebook);
+const bulb = group(); bulb.visible = false;
+{ const glass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 18), new THREE.MeshStandardMaterial({ color: "#fff3b0", emissive: "#ffd34a", emissiveIntensity: 3 })); bulb.add(glass);
+  const neck = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.25, 16), std({ color: "#9a9a9a", metalness: 0.8, roughness: 0.3 })); neck.position.y = -0.36; bulb.add(neck);
+  const rays = new THREE.Group(); bulb.add(rays); bulb.userData.rays = rays;
+  for (let i = 0; i < 10; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.05), new THREE.MeshBasicMaterial({ color: "#ffe27a" })); const a = (i / 10) * Math.PI * 2; r.position.set(Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0); r.rotation.z = a - Math.PI / 2; rays.add(r); } }
+const qmark = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(256, 256, (g) => {
+  g.font = FONT(220); g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 18; g.strokeStyle = "#101010"; g.strokeText("?", 128, 136); g.fillStyle = "#ffd23f"; g.fillText("?", 128, 136); }) }));
+scene.add(qmark);
+
+// ---------------- the field (block sign, gate, crowd) ----------------
+const FIELD = group();
+{
+  const grassT = tex(512, 512, noisy("#4fa83a", ["#5cb845", "#449a31", "#66c24f", "#3e8f2e"], 2600, 4), [80, 80]);
+  const g0 = mesh(new THREE.PlaneGeometry(600, 600), std({ map: grassT, roughness: 0.95 }), false); g0.rotation.x = -Math.PI / 2; FIELD.add(g0);
+  const leafT = tex(256, 256, noisy("#3d8f34", ["#4aa23e", "#357f2d", "#56b048", "#2f7327"], 1400, 9));
+  const tree = (x, z, s = 1) => {
+    const t = mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 3 * s, 10), std({ color: "#6e4a30" })); t.position.set(x, 1.5 * s, z); FIELD.add(t);
+    for (const [dx, dy, dz, r] of [[0, 3.9, 0, 1.8], [-1.1, 3.3, 0.3, 1.25], [1.0, 3.4, -0.3, 1.3], [0.1, 4.9, -0.2, 1.15]]) {
+      const b = mesh(new THREE.IcosahedronGeometry(r * s, 1), std({ map: leafT, roughness: 0.9, flatShading: true })); b.position.set(x + dx * s, dy * s, z + dz * s); FIELD.add(b); }
+  };
+  for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI - Math.PI, r = 30 + rnd() * 50; tree(Math.cos(a) * r * 1.4, -18 - rnd() * 50, 0.9 + rnd() * 0.6); }
+  for (let i = 0; i < 9; i++) { const h = 50 + rnd() * 40, r = 45 + rnd() * 30, x = -240 + i * 60 + rnd() * 20, z = -230 - rnd() * 50;
+    const m = mesh(new THREE.ConeGeometry(r, h, 7), std({ color: "#7d8ea6", flatShading: true, roughness: 1 }), false); m.position.set(x, h / 2 - 2, z); m.rotation.y = rnd() * 3; FIELD.add(m);
+    const c = mesh(new THREE.ConeGeometry(r * 0.38, h * 0.38, 7), std({ color: "#f4f7fb", flatShading: true, roughness: 1 }), false); c.position.set(x, h - h * 0.19 - 1.6, z); c.rotation.y = m.rotation.y; FIELD.add(c); }
+  const cloudM = std({ color: "#ffffff", roughness: 1 });
+  for (let i = 0; i < 12; i++) { const g = new THREE.Group();
+    for (let k = 0; k < 6; k++) { const s2 = 5 + rnd() * 6, b = mesh(new THREE.IcosahedronGeometry(s2, 2), cloudM, false); b.position.set((k - 2.5) * 5 + rnd() * 3, rnd() * 3, rnd() * 4); b.scale.y = 0.65; g.add(b); }
+    g.position.set(-170 + rnd() * 340, 55 + rnd() * 30, -110 - rnd() * 90); FIELD.add(g); }
+}
+// the sign: two block pillars + a board made of blocks that rain down, then a face panel with the name
+const SB = 0.6, SIGN_Z = -4, SIGN_COLS = 14, SIGN_ROWS = 5, PILLAR_H = 6;
+const signBlocks = [];
+const BLOCK_COLS = ["#e0463a", "#ffd23f", "#2f7dd6", "#3fb24a", "#ff8a3a", "#9a5ad6"];
+for (const px of [-3, 3]) for (let l = 0; l < PILLAR_H; l++) signBlocks.push({ x: px * SB, y: l * SB + SB / 2, c: "#8a8f98" });
+for (let r = 0; r < SIGN_ROWS; r++) for (let c = 0; c < SIGN_COLS; c++) signBlocks.push({ x: (c - (SIGN_COLS - 1) / 2) * SB, y: PILLAR_H * SB + r * SB + SB / 2, c: BLOCK_COLS[(c + r * 2) % BLOCK_COLS.length] });
+const T_SIGN0 = 16.5, T_SIGN1 = 19.6;
+signBlocks.forEach((b, k) => { b.t = T_SIGN0 + (k / signBlocks.length) * (T_SIGN1 - T_SIGN0); b.spin = hash(k) * 6; });
+const signIM = new THREE.InstancedMesh(rbox(SB, SB, SB, 0.06), std({ roughness: 0.5 }), signBlocks.length); signIM.castShadow = signIM.receiveShadow = true; FIELD.add(signIM);
+signBlocks.forEach((b, i) => signIM.setColorAt(i, new THREE.Color(b.c)));
+const panelTex = (lines, opts = {}) => tex(1024, 360, (g, w, h) => {
+  g.fillStyle = opts.bg ?? "#fbf7ee"; g.beginPath(); g.roundRect(0, 0, w, h, 36); g.fill();
+  g.textAlign = "center"; g.textBaseline = "middle"; g.font = FONT(opts.px ?? 150);
+  g.fillStyle = opts.col ?? "#1d2b50"; g.fillText(lines, w / 2, h / 2 + 8);
+  if (opts.strike) { g.strokeStyle = "#e0463a"; g.lineWidth = 26; g.lineCap = "round"; g.beginPath(); g.moveTo(80, h / 2 + 40); g.lineTo(w - 80, h / 2 - 30); g.stroke(); }
+});
+const PANEL = { dyna: panelTex("DynaBlocks", { px: 140 }), dynaX: panelTex("DynaBlocks", { px: 140, strike: true }), rob: panelTex("ROBLOX", { px: 200, col: "#ffd23f", bg: "#2f7dd6" }) };
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(SIGN_COLS * SB - 0.4, SIGN_ROWS * SB - 0.4), new THREE.MeshStandardMaterial({ map: PANEL.dyna, roughness: 0.5 }));
+FIELD.add(panel);
+// robot + block for "роботы + блоки"
+const robot = group(FIELD);
+{ const metal = std({ color: "#aeb8c6", metalness: 0.6, roughness: 0.35 }), dark = std({ color: "#3a4250", metalness: 0.4, roughness: 0.4 });
+  const body = mesh(rbox(1.1, 1.2, 0.8, 0.1), metal); body.position.y = 1.5; robot.add(body);
+  const head = mesh(rbox(0.9, 0.75, 0.75, 0.1), metal); head.position.y = 2.55; robot.add(head);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: "#7df9ff", emissive: "#3fe0ff", emissiveIntensity: 2 })); e.position.set(s * 0.2, 2.6, 0.38); robot.add(e); }
+  const ant = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4), dark); ant.position.y = 3.1; robot.add(ant);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), new THREE.MeshStandardMaterial({ color: "#ff5a5a", emissive: "#ff3030", emissiveIntensity: 2 })); tip.position.y = 3.32; robot.add(tip);
+  for (const s of [-1, 1]) { const a = mesh(rbox(0.3, 0.9, 0.3, 0.06), dark); a.position.set(s * 0.72, 1.45, 0); robot.add(a); const l = mesh(rbox(0.38, 0.9, 0.4, 0.06), dark); l.position.set(s * 0.28, 0.45, 0); robot.add(l); }
+  robot.position.set(-1.55, 0, 0.2); }
+const plusSign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(256, 256, (g) => {
+  g.font = FONT(230); g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 20; g.strokeStyle = "#101010"; g.strokeText("+", 128, 140); g.fillStyle = "#ffffff"; g.fillText("+", 128, 140); }) }));
+FIELD.add(plusSign); plusSign.position.set(0, 2.15, 0.2);
+const bigBlock = mesh(rbox(1.5, 1.5, 1.5, 0.12), std({ color: "#ffd23f", roughness: 0.5 })); FIELD.add(bigBlock); bigBlock.position.set(1.55, 0.6, 0.2);
+// opening gate: block arch with a ribbon
+const GATE = group(FIELD); GATE.position.set(0, 0, -2);
+{ for (const s of [-1, 1]) for (let l = 0; l < 8; l++) { const b = mesh(rbox(0.8, 0.8, 0.8, 0.06), std({ color: BLOCK_COLS[(l + (s > 0 ? 3 : 0)) % 6], roughness: 0.5 })); b.position.set(s * 3.2, 0.4 + l * 0.8, 0); GATE.add(b); }
+  for (let c = -4; c <= 4; c++) { const b = mesh(rbox(0.8, 0.8, 0.8, 0.06), std({ color: BLOCK_COLS[(c + 9) % 6], roughness: 0.5 })); b.position.set(c * 0.8, 6.8, 0); GATE.add(b); }
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.4), std({ map: panelTex("2006", { px: 230, col: "#1d2b50" }) })); ban.position.set(0, 5.5, 0.42); GATE.add(ban); }
+const ribbonM = std({ color: "#e0463a", roughness: 0.4 });
+const ribbons = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(s * 2.8, 2.4, 0.1); const r = mesh(new THREE.BoxGeometry(2.8, 0.3, 0.05), ribbonM); r.position.x = -s * 1.4; p.add(r); GATE.add(p); return p; });
+const CONF = 160, confIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), CONF); FIELD.add(confIM);
+for (let i = 0; i < CONF; i++) confIM.setColorAt(i, new THREE.Color(BLOCK_COLS[i % 6]));
+// crowd: instanced simple block people (legs / torso / head as three instanced meshes)
+const CROWD = 2400;
+const crowdParts = [[rbox(0.9, 0.95, 0.45, 0.04), 0.48], [rbox(1.0, 1.0, 0.5, 0.04), 1.45], [rbox(0.8, 0.8, 0.78, 0.12), 2.37]].map(([geo, y]) => {
+  const im = new THREE.InstancedMesh(geo, std({ roughness: 0.6 }), CROWD); im.castShadow = true; im.receiveShadow = true; FIELD.add(im); return { im, y }; });
+const SKINS = ["#f3d7bf", "#e9bb92", "#d8a27a", "#b07a52", "#8a5a3a", "#f1c7a3"], TOPS = ["#e0463a", "#2f7dd6", "#3fb24a", "#ffd23f", "#9a5ad6", "#ff8a3a", "#2b2f38", "#f4f4f2", "#1fb5b0"], PANTS = ["#23262c", "#3c5fa8", "#4a3f35", "#6a6e76", "#2c5f9e"];
+const crowdPos = [];
+for (let i = 0; i < CROWD; i++) {
+  const a = hash(i * 3.1) * Math.PI * 2, r = Math.sqrt(hash(i * 7.7)) * 70;
+  crowdPos.push([Math.cos(a) * r, Math.sin(a) * r * 0.8 - 10, hash(i) * 6.28, (hash(i * 1.9) - 0.5) * 1.2]);
+  crowdParts[0].im.setColorAt(i, new THREE.Color(PANTS[i % PANTS.length])); crowdParts[1].im.setColorAt(i, new THREE.Color(TOPS[(i * 7) % TOPS.length])); crowdParts[2].im.setColorAt(i, new THREE.Color(SKINS[(i * 5) % SKINS.length]));
+}
+
+// ---------------- cast ----------------
+const stripes = (a, b) => tex(128, 128, (g) => { g.fillStyle = a; g.fillRect(0, 0, 128, 128); g.fillStyle = b; for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 14); });
+const KID = figure({ shirt: "hoodie", skin: "#f1c7a3", top: "#2f7dd6", top2: "#1f5fae", sleeveMap: stripes("#2f7dd6", "#1f5fae"), cuff: "#1f4f8e", pants: "#23262c", shoe: "#d94a3a", sole: "#ffffff",
+  hair: "#5a3a26", hairHi: "#7a5236", hairKind: "messy", iris: "#5a3a22", irisHi: "#a07040", brow: "#4a2e1c", browW: 13, blush: true, ph: 1.1, scale: 0.8 });
+const GIRL = figure({ shirt: "blouse", skin: "#d8a27a", top: "#3fb24a", sleeve: "#3fb24a", cuff: "#ffffff", pants: "#3c5fa8", shoe: "#ffffff", sole: "#e0e0e0", hair: "#1e1714", hairHi: "#3a2a22", hairKind: "bob",
+  iris: "#3a2516", irisHi: "#8a5a34", brow: "#1e1714", browW: 11, lashes: true, blush: true, ph: 2.0, scale: 0.78 });
+const BOY = figure({ shirt: "polo", skin: "#e9bb92", top: "#ff8a3a", top2: "#d96a1e", sleeve: "#ff8a3a", cuff: "#d96a1e", pants: "#4a3f35", shoe: "#2a2a2a", sole: "#f0f0f0", hair: "#c98a3a", hairHi: "#e0a85a", hairKind: "short",
+  iris: "#3b5a7e", irisHi: "#7a9aca", brow: "#a8702a", browW: 13, blush: true, ph: 2.7, scale: 0.8 });
+const TEACH = figure({ shirt: "cardigan", skin: "#f3d7bf", top: "#8a3a5a", sleeve: "#8a3a5a", cuff: "#6a2a44", pants: "#3a3e48", shoe: "#4a3020", sole: "#2a1c14", hair: "#9a9a9a", hairKind: "cap", cap: "#5a6a8a",
+  iris: "#3d5774", irisHi: "#7fa3c8", brow: "#8a8a8a", browW: 15, wrinkles: true, watch: true, ph: 0.3 });
+const CAST = [KID, GIRL, BOY, TEACH];
+const SEATED = (x, t, ph, extra = {}) => ({ pos: [x, 1.0], yaw: Math.PI, y: 0.78 - 0.8 + 0.02, legs: [-1.5, -1.5], armL: [-1.15 + Math.sin(t * 13 + ph) * 0.06, 0.05], armR: [-1.15 + Math.sin(t * 11 + ph + 1) * 0.06, 0.05], ...extra });
+
+// ---------------- timeline ----------------
+const CUTS = [0, 4.55, 8.85, 10.75, 13.2, 16.3, 20.75, 26.5, 29.4, 33.3, DUR];
+const SCENE_OF = ["class", "class", "class", "class", "night", "field", "field", "field", "field", "evening"];
+const shotOf = (t) => { let i = 0; while (i + 1 < CUTS.length - 1 && t >= CUTS[i + 1]) i++; return i; };
+const T_CRASH = 12.2, T_BULB = 15.55, T_STRIKE = 22.0, T_ROB = 24.1, T_ROBOT = 25.05, T_BLOCK = 25.65, T_RIBBON = 27.35, T_100 = 31.6, T_TOSS = 35.6;
+const camKeys = [
+  // [from pos, from look, to pos, to look, fov]
+  [[5.6, 4.6, 7.8], [-0.4, 1.8, -0.6], [4.2, 3.7, 6.0], [-0.2, 1.9, -0.4], 48],    // 0 classroom over the shoulders
+  [[0.0, 2.12, 2.4], [0.0, 2.1, 0.28], [0.0, 2.1, 1.9], [0.0, 2.1, 0.28], 44],     // 1 the lesson on the screen (centre desk)
+  [[-1.35, 3.3, 3.4], [-1.0, 2.6, -4.6], [-1.35, 3.1, 2.6], [-1.0, 2.7, -4.6], 46],     // 2 the teacher waits
+  [[2.7, 2.12, 2.5], [2.7, 2.1, 0.28], [2.7, 2.1, 2.1], [2.7, 2.1, 0.28], 44],      // 3 a kid crashes the car (right desk)
+  [[1.6, 2.6, 3.4], [0.0, 2.3, -0.2], [0.9, 2.5, 2.4], [0.0, 2.5, -0.2], 46],       // 4 night, one computer, an idea
+  [[0.0, 3.2, 13.0], [0.0, 3.8, SIGN_Z], [0.0, 3.0, 10.5], [0.0, 4.4, SIGN_Z], 50], // 5 blocks rain into a sign
+  [[0.0, 2.6, 10.0], [0.0, 3.8, SIGN_Z], [0.0, 2.4, 8.4], [0.0, 3.4, SIGN_Z], 52],  // 6 renamed; robot + block
+  [[0.0, 2.2, 9.0], [0.0, 3.4, -2.0], [0.0, 2.0, 6.6], [0.0, 3.2, -2.0], 52],       // 7 the gate opens, 2006
+  [[0.0, 3.0, 12.0], [0.0, 2.5, -6.0], [0.0, 30.0, 34.0], [0.0, 0.0, -14.0], 50],   // 8 crane up over the crowd
+  [[1.9, 2.4, 0.0], [0.0, 1.9, 1.0], [1.6, 2.3, 0.25], [0.0, 1.95, 1.0], 55],      // 9 evening: kid plays, homework flies
+];
+
+const render3D = (t) => {
+  const s = shotOf(t), t0 = CUTS[s], t1 = CUTS[s + 1], k = ease((t - t0) / (t1 - t0)), where = SCENE_OF[s];
+  applyLook(where === "class" ? "classDay" : where);
+  CLASS.visible = where !== "field"; FIELD.visible = where === "field";
+  const [p0, l0, p1, l1, fov] = camKeys[s];
+  const shake = (s === 3 && t > T_CRASH && t < T_CRASH + 0.35) ? Math.sin(t * 95) * 0.02 : (s === 8 && t > T_100 && t < T_100 + 0.3) ? Math.sin(t * 80) * 0.2 : 0;
+  cam.position.set(...L3(p0, p1, k)); cam.lookAt(...L3(l0, l1, k)); cam.position.x += shake; cam.fov = fov; cam.updateProjectionMatrix();
+
+  // screens
+  screenGlow.intensity = 0; bulbLight.intensity = 0; bulb.visible = false; qmark.visible = false;
+  if (s === 1) drawScreen("lesson", t - t0 + 1.0);
+  else if (s === 0) drawScreen("crash", ((t + 0.3) % 1.8) / 1.25);
+  else if (s === 2) drawScreen("crash", 0.0);
+  else if (s === 4) drawScreen("lesson", t);
+  else if (s === 9) drawScreen("game", t);
+  if (s === 3) { const u = t < T_CRASH ? (t - t0) / (T_CRASH - t0) : 1 + (t - T_CRASH); drawScreen("crash", u); }
+  DESKS.forEach((d) => (d.g.visible = true));
+  CLASS.userData.windows.forEach((w) => { w.material.color.set(where === "night" ? "#223055" : where === "evening" ? "#c88a7a" : "#ffffff"); });
+  if (where === "night" || where === "evening") { screenGlow.position.set(0, 2.2, 0.9); screenGlow.intensity = where === "night" ? 5 : 3; DESKS[0].g.visible = DESKS[2].g.visible = false; }
+  notebook.visible = s === 9;
+
+  // night idea: a "?" over the computer, then a light bulb pops
+  if (s === 4) {
+    const pop = backOut((t - T_BULB) / 0.3);
+    qmark.visible = t < T_BULB; qmark.position.set(0, 3.45 + Math.sin(t * 3) * 0.06, 0.0); qmark.scale.setScalar(backOut((t - t0 - 0.3) / 0.4)); qmark.lookAt(cam.position);
+    if (t >= T_BULB) { bulb.visible = true; bulb.position.set(0, 3.55, -0.1); bulb.scale.setScalar(Math.max(0.001, pop)); bulb.userData.rays.rotation.z = t * 0.8; bulb.userData.rays.scale.setScalar(1 + 0.1 * Math.sin(t * 12)); bulb.lookAt(cam.position); bulbLight.position.set(0, 3.4, 0.4); bulbLight.intensity = 14 * clamp01((t - T_BULB) / 0.2); }
+  }
+
+  // sign build + rename
+  if (where === "field") {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), v = new THREE.Vector3();
+    const built = s >= 6, showSign = s === 5 || s === 6;
+    signBlocks.forEach((b, i) => {
+      const u = built ? 1 : clamp01((t - b.t) / 0.35), fall = 1 - easeOut(u);
+      const wob = s === 6 && t > T_STRIKE - 0.4 && t < T_ROB ? Math.sin(t * 18 + i) * 0.02 : 0;
+      v.set(b.x, b.y + fall * 9, SIGN_Z); e.set(fall * b.spin, fall * b.spin * 0.7, wob); q.setFromEuler(e); sc.setScalar(showSign && (u > 0 || built) ? 1 : 0.0001);
+      signIM.setMatrixAt(i, m4.compose(v, q, sc));
+    });
+    signIM.instanceMatrix.needsUpdate = true;
+    const pIn = s === 5 ? backOut((t - (T_SIGN1 + 0.25)) / 0.35) : 1;
+    panel.visible = showSign && (s === 6 || t > T_SIGN1 + 0.25);
+    panel.position.set(0, PILLAR_H * SB + (SIGN_ROWS * SB) / 2, SIGN_Z + SB / 2 + 0.02); panel.scale.setScalar(Math.max(0.001, pIn));
+    let flip = 0;
+    if (s === 6) {
+      if (t < T_STRIKE) panel.material.map = PANEL.dyna; else if (t < T_ROB) panel.material.map = PANEL.dynaX; else panel.material.map = PANEL.rob;
+      flip = t > T_ROB - 0.2 && t < T_ROB + 0.2 ? Math.sin(((t - (T_ROB - 0.2)) / 0.4) * Math.PI) : 0;
+      if (t >= T_ROB) panel.scale.setScalar(lerp(1, 1.06, Math.max(0, Math.sin((t - T_ROB) * 8) * Math.exp(-(t - T_ROB) * 3))));
+    } else panel.material.map = PANEL.dyna;
+    panel.rotation.set(flip * Math.PI * 0.5, 0, 0);
+    robot.visible = s === 6 && t > T_ROBOT; robot.scale.setScalar(0.75 * (robot.visible ? Math.max(0.001, backOut((t - T_ROBOT) / 0.3)) : 1)); robot.rotation.y = 0.3 + Math.sin(t * 2) * 0.1;
+    plusSign.visible = s === 6 && t > T_ROBOT + 0.3; plusSign.scale.setScalar(backOut((t - T_ROBOT - 0.3) / 0.25)); plusSign.lookAt(cam.position);
+    bigBlock.visible = s === 6 && t > T_BLOCK; bigBlock.scale.setScalar(0.8 * (bigBlock.visible ? Math.max(0.001, backOut((t - T_BLOCK) / 0.3)) : 1)); bigBlock.rotation.y = -0.4 + Math.sin(t * 2) * 0.1;
+    // gate
+    GATE.visible = s === 7;
+    const ru = clamp01((t - T_RIBBON) / 0.6);
+    ribbons.forEach((p, i) => { p.rotation.z = (i ? 1 : -1) * easeOut(ru) * 1.35 * (s === 7 && t > T_RIBBON ? 1 : 0); });
+    confIM.visible = s === 7 && t > T_RIBBON;
+    if (confIM.visible) { const age = t - T_RIBBON;
+      for (let i = 0; i < CONF; i++) { const a = hash(i) * Math.PI * 2, sp = 2 + hash(i + 3) * 5;
+        v.set(Math.cos(a) * sp * age, 4.5 + (3 + hash(i + 5) * 4) * age - 4.0 * age * age, -1.5 + Math.sin(a) * sp * age * 0.5);
+        if (v.y < 0.05) v.y = 0.05; e.set(age * (hash(i + 7) * 12), age * 7 + i, age * 5); q.setFromEuler(e); sc.setScalar(1); confIM.setMatrixAt(i, m4.compose(v, q, sc)); }
+      confIM.instanceMatrix.needsUpdate = true; }
+    // crowd
+    const crowdOn = s === 8;
+    for (let i = 0; i < CROWD; i++) {
+      const [x, z, ph, yaw] = crowdPos[i], hop = crowdOn ? Math.max(0, Math.sin(t * 7 + ph)) * 0.35 : 0;
+      const vis = crowdOn && (hash(i * 2.3) < 0.35 + 0.65 * clamp01((t - T_100 + 1.2) / 1.6) || Math.hypot(x, z + 10) < 18);
+      q.setFromEuler(e.set(0, yaw + Math.PI * 0, 0)); sc.setScalar(vis ? 0.8 : 0.0001);
+      for (const P of crowdParts) { v.set(x, (P.y + hop) * 0.8, z); P.im.setMatrixAt(i, m4.compose(v, q, sc)); }
+    }
+    crowdParts.forEach((P) => (P.im.instanceMatrix.needsUpdate = true));
+  }
+
+  // cast
+  CAST.forEach((F) => (F.root.visible = false));
+  const show = (F, p) => { F.root.visible = true; pose(F, p, t); };
+  const laughHop = (ph) => Math.abs(Math.sin(t * 9 + ph)) * 0.08;
+  if (s === 0 || s === 1) {
+    show(KID, SEATED(-2.7, t, 0)); if (s === 0) show(GIRL, SEATED(0, t, 1.3)); show(BOY, SEATED(2.7, t, 2.1, { ex: "laugh", hop: laughHop(0) }));
+    if (s === 0) show(TEACH, { pos: [-4.0, -4.9], yaw: 0.3, ex: "smile", armR: [-0.3, 0.2] });
+  } else if (s === 2) {
+    const tap = Math.max(0, Math.sin(t * 9)) * 0.25;
+    show(TEACH, { pos: [-1.0, -4.6], yaw: 0, ex: "proud", armL: [-1.4, 0.5], armR: [-1.4, -0.5 + 0.6], legs: [0, -tap], talk: t < 10.0, head: [0, 0.12 * Math.sin(t * 1.5), 0] });
+    show(KID, SEATED(-2.7, t, 0)); show(GIRL, SEATED(0, t, 1.3)); show(BOY, SEATED(2.7, t, 2.1));
+  } else if (s === 3) {
+    // screen close-up only: the kid would block the camera
+  } else if (s === 7) {
+    const run = (t - T_RIBBON) * 10, go = t > T_RIBBON + 0.25;
+    [[KID, -1.2, 0], [GIRL, 0.2, 0.9], [BOY, 1.4, 1.7]].forEach(([F, x, ph]) => {
+      const z = go ? lerp(-4.5, 4.0, clamp01((t - T_RIBBON - 0.25 - ph * 0.15) / 1.8)) : -4.5;
+      show(F, { pos: [x, z], yaw: 0, ex: go ? "laugh" : "smile", legs: go ? [Math.sin(run + ph) * 0.8, -Math.sin(run + ph) * 0.8] : [0, 0], armL: go ? [-Math.sin(run + ph) * 0.9, 0.1] : [0, 0.06], armR: go ? [Math.sin(run + ph) * 0.9, 0.1] : [0, 0.06], hop: go ? Math.abs(Math.sin(run + ph)) * 0.12 : 0 });
+    });
+  } else if (s === 9) {
+    const tu = clamp01((t - T_TOSS) / 0.7);
+    show(KID, SEATED(0, t, 0, t > T_TOSS ? { ex: "laugh", armR: [-2.4 * (1 - tu) - 0.6 * tu, 0.2 + 0.4 * tu], hop: laughHop(0) * (t > T_TOSS + 0.5 ? 1 : 0) } : { ex: "smile", head: [0.05, 0, 0] }));
+    // the homework: sits on the desk, then flies over the shoulder
+    const nx = 0.75, ny = 1.51, nz = 0.25;
+    if (t < T_TOSS) notebook.position.set(nx, ny, nz), notebook.rotation.set(0, 0.3, 0);
+    else { const a = t - T_TOSS; notebook.position.set(nx + a * 1.6, ny + 3.2 * a - 4.9 * a * a, nz + 2.4 * a); notebook.rotation.set(a * 9, 0.3 + a * 4, a * 5); }
+  }
+  composer.render();
+};
+
+// ---------------- captions (one word at a time, coloured key words) ----------------
+let WORDS = [];
+const COLOR = { roblox: "#4fd8ff", физики: "#7dff6a", physics: "#7dff6a", interactive: "#7dff6a", машины: "#ffd23f", разбивали: "#ff5a5a", игра: "#7dff6a", "2004": "#ffd23f", dynablocks: "#ffb347",
+  роботы: "#4fd8ff", блоки: "#ffd23f", "+": "#ffffff", "2006-м": "#ffd23f", "100": "#ff5a5a", миллионов: "#ff5a5a", домашку: "#ffd23f", дэвид: "#ffb347", школьники: "#ffd23f", дети: "#ffd23f" };
+const drawCaption = (t) => {
+  const w = [...WORDS].reverse().find((x) => t >= x.s - 0.03);
+  if (!w || t > w.e + 0.4) return;
+  const txt = w.w.replace(/[.,!?:]+$/g, "").replace(/\.\.\./, ""), key = txt.toLowerCase(), p = clamp01((t - w.s) / 0.12), scl = lerp(1.18, 1, easeOut(p));
+  octx.save(); octx.translate(W / 2, H * 0.72); octx.scale(scl, scl);
+  let px = 104; octx.font = `800 ${px}px Rubik`; while (octx.measureText(txt).width > W * 0.86 && px > 50) { px -= 4; octx.font = `800 ${px}px Rubik`; }
+  octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  octx.shadowColor = "rgba(0,0,0,0.45)"; octx.shadowBlur = 12; octx.shadowOffsetY = 6;
+  octx.lineWidth = 18; octx.strokeStyle = "#101010"; octx.strokeText(txt, 0, 0); octx.shadowColor = "transparent";
+  octx.fillStyle = COLOR[key] ?? "#ffffff"; octx.fillText(txt, 0, 0);
+  octx.restore();
+};
+// the "100 000 000+" counter over the crowd shot
+const drawCounter = (t) => {
+  if (shotOf(t) !== 8) return;
+  const u = easeOut((t - (T_100 - 0.9)) / 1.2), n = Math.round(lerp(0, 100000000, u)), txt = n.toLocaleString("ru-RU").replace(/ /g, " ") + (u >= 1 ? "+" : "");
+  const a = clamp01((t - (T_100 - 1.0)) / 0.25); if (a <= 0) return;
+  octx.save(); octx.globalAlpha = a; octx.translate(W / 2, H * 0.2); const pop = u >= 1 ? 1 + 0.1 * Math.exp(-(t - T_100 - 0.3) * 6) : 1; octx.scale(pop, pop);
+  octx.font = "800 120px Rubik"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  octx.lineWidth = 22; octx.strokeStyle = "#101010"; octx.strokeText(txt, 0, 0); octx.fillStyle = "#ffd23f"; octx.fillText(txt, 0, 0);
+  octx.font = "800 58px Rubik"; octx.lineWidth = 14; octx.strokeText("игроков в день", 0, 100); octx.fillStyle = "#ffffff"; octx.fillText("игроков в день", 0, 100);
+  octx.restore();
+};
+// opening title card over the first shot
+const drawTitle = (t) => {
+  if (t > 4.4) return;
+  const a = clamp01(t / 0.25) * clamp01((4.4 - t) / 0.3);
+  octx.save(); octx.globalAlpha = a; octx.translate(W / 2, H * 0.16); octx.rotate(-0.03);
+  octx.font = "800 88px Rubik"; octx.textAlign = "center"; octx.textBaseline = "middle"; octx.lineJoin = "round";
+  const lines = ["КАК ПОЯВИЛСЯ", "ROBLOX?"];
+  lines.forEach((l, i) => { octx.lineWidth = 20; octx.strokeStyle = "#101010"; octx.strokeText(l, 0, i * 104); octx.fillStyle = i ? "#4fd8ff" : "#ffffff"; octx.fillText(l, 0, i * 104); });
+  octx.restore();
+};
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }));
+composer.setPixelRatio(1); composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.25, 0.5, 0.9));
+composer.addPass(new OutputPass());
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;
+      float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, 1.12);
+      x = (x - 0.5) * 1.05 + 0.5;
+      float v = smoothstep(0.95, 0.35, distance(vUv, vec2(0.5)) * 1.05); x *= mix(0.84, 1.0, v);
+      gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }`,
+}));
+composer.addPass(new SMAAPass(W, H));
+window.render = (t) => {
+  render3D(t);
+  octx.drawImage(renderer.domElement, 0, 0);
+  drawTitle(t); drawCounter(t); drawCaption(t);
+  const fade = clamp01((DUR - t) / 0.5) * clamp01(t / 0.2); if (fade < 1) { octx.fillStyle = `rgba(0,0,0,${1 - fade})`; octx.fillRect(0, 0, W, H); }
+  return true;
+};
+window.DUR = DUR;
+Promise.all([document.fonts.load("800 86px Rubik", "Привет"), document.fonts.load("800 86px Rubik", "Hello"), fetch("voice/words.json").then((r) => r.json())]).then(([, , w]) => {
+  WORDS = w; const q = new URLSearchParams(location.search); window.render(parseFloat(q.get("t") ?? "0")); document.title = "READY"; window.READY = true;
+});
+</script>
+</body>
+</html>
