@@ -44,6 +44,20 @@ music[int(t_eat * SR):int((t_eat + 1.4) * SR)] *= 0.2
 # egg wobble rattle + shimmer
 for k in range(6): put(sfx, tone(900 + k * 40, 0.05, 0.02, (1,)), LS(1) + 0.3 + k * 0.12, 0.08)
 put(sfx, tone(1568, 1.0, 0.6, (1, .2)), LS(1) + 0.1, 0.06)
+# second half: grabs, laughs, hatch, king shimmer, monsters, giant kneel
+for i, w in [(4, "grabbed"), (5, "took")]: put(sfx, tone(220, 0.25, 0.1, (1, .4)), wt(i, w), 0.3)
+for k in range(8): put(sfx, tone(1318.5 * (1 + (k % 3) * 0.25), 0.4, 0.2, (1, .2)), LS(5) + 0.2 + k * 0.09, 0.05)          # gold sparkle
+for k in range(6): put(sfx, sweep(500 + rng.random() * 300, 300, 0.12, 0.06), LS(6) + 0.1 + k * 0.16, 0.18)                      # kid laughs
+td = wt(8, "did"); [put(sfx, tone(600 + k * 80, 0.05, 0.02, (1,)), td - 1.0 + k * 0.12, 0.2) for k in range(8)]                  # cracking
+put(sfx, rng.normal(0, 1, int(0.3 * SR)) * env(int(0.3 * SR), 0.002, 0.08), td, 0.6); put(sfx, sweep(300, 2400, 0.8, 0.6), td, 0.35)  # crack + whoosh of light
+for k in range(4): put(sfx, tone([1046.5, 1318.5, 1568, 2093][k], 1.2, 0.6, (1, .2)), LS(9) + k * 0.12, 0.12)                    # reveal chime
+for k in range(3): put(sfx, tone([523.3, 659.3, 784][k] * 2, 1.5, 0.9, (1, .3, .1)), wt(10, "king") + k * 0.05, 0.12)            # royal chord
+for i in range(5): put(sfx, tone(60, 0.3, 0.12, (1, .5)) + lp(rng.normal(0, 1, int(0.3 * SR)), 40) * 0.3, LS(11) + 0.3 + i * 0.45, 0.35)   # monster steps
+put(sfx, lp(rng.normal(0, 1, int(0.8 * SR)), 60) * env(int(0.8 * SR), 0.01, 0.3), wt(11, "knelt"), 0.5)                            # kneel thud
+put(sfx, tone(48, 1.4, 0.7, (1, .6, .4)), wt(12, "opened"), 0.6)
+put(sfx, tone(36, 2.2, 1.2, (1, .7, .4)) + lp(rng.normal(0, 1, int(2.2 * SR)), 80) * 0.4, wt(14, "knelt") + 0.2, 1.0)             # giant kneel boom
+for k in range(5): put(sfx, tone([523.3, 659.3, 784, 1046.5, 1318.5][k], 2.0, 1.2, (1, .3)), LS(15) + k * 0.1, 0.1)                  # ending chord
+music[int(LS(8) * SR):int((LS(9)) * SR)] *= 0.4
 # kids: footsteps on gravel + whooshes on cuts
 for k in range(14): put(sfx, lp(rng.normal(0, 1, int(0.06 * SR)), 3) * env(int(0.06 * SR), 0.002, 0.02), LS(2) + 0.15 + k * 0.28, 0.25)
 shots = re.findall(r'^\s*\[(\d+), (null|"[^"]+"), \(t', open("shots_src.js").read(), re.M)

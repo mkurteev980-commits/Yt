@@ -1,6 +1,32 @@
 00 1.00 | In this town, you steal your pet from a sleeping monster.
       heard: In this town, you steal your pet from a sleeping monster.
-01 0.88 | Steal the wrong egg, and he eats you.
-      heard: steal the wrong egg and he eats ya.
+01 1.00 | Steal the wrong egg, and he eats you.
+      heard: steal the wrong egg and he eats you.
 02 0.89 | Every year, the bravest kids sneak into his cave.
       heard: Every year, the bravest kids sneak into his cage.
+03 1.00 | They can take one egg. Only one.
+      heard: they can take one egg, only one.
+04 1.00 | My brother grabbed the biggest egg.
+      heard: My brother grabbed the biggest egg.
+05 1.00 | My friend took the golden one.
+      heard: My friend took the golden one.
+06 0.78 | Everyone laughed when I picked the smallest, cracked egg.
+      heard: Everyone laugh when I pick the smallest cracked egg.
+07 1.00 | That one won't even hatch, they said.
+      heard: That one won't even hatch, they said.
+08 1.00 | That night, it did.
+      heard: that night it did.
+09 1.00 | But it wasn't a baby monster.
+      heard: But it wasn't a baby monster.
+10 1.00 | It was the first king. The one every monster in town still obeys.
+      heard: It was the first king, the one every monster in town still obeys.
+11 1.00 | One by one, they came out of the dark. And knelt.
+      heard: One by one, they came out of the dark and knelt.
+12 1.00 | The monster opened his eyes.
+      heard: The monster opened his eyes.
+13 1.00 | He looked at the tiny king in my hands.
+      heard: He looked at the tiny king in my hands.
+14 0.50 | Then, he knelt too.
+      heard: then he now to.
+15 0.88 | No one has laughed at my egg since.
+      heard: No one has laughed at my egg sense.

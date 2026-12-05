@@ -1,5 +1,18 @@
 [
  [0, "In this town, you steal your pet from a sleeping monster.", 0.2],
  [1, "Steal the wrong egg, and he eats you.", 0.4],
- [2, "Every year, the bravest kids sneak into his cave.", 0.5]
+ [2, "Every year, the bravest kids sneak into his cave.", 0.25],
+ [3, "They can take one egg. Only one.", 0.45],
+ [4, "My brother grabbed the biggest egg.", 0.2],
+ [5, "My friend took the golden one.", 0.3],
+ [6, "Everyone laughed when I picked the smallest, cracked egg.", 0.3],
+ [7, "That one won't even hatch, they said.", 0.6],
+ [8, "That night, it did.", 0.6],
+ [9, "But it wasn't a baby monster.", 0.3],
+ [10, "It was the first king. The one every monster in town still obeys.", 0.5],
+ [11, "One by one, they came out of the dark. And knelt.", 0.6],
+ [12, "The monster opened his eyes.", 0.35],
+ [13, "He looked at the tiny king in my hands.", 0.6],
+ [14, "Then, he knelt too.", 0.7],
+ [15, "No one has laughed at my egg since.", 0.8]
 ]
