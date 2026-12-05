@@ -1,0 +1,56 @@
+# "The Egg" sound: cave ambience + snoring + roar + spooky-wonder music, under the cloned voice.
+import json, re, numpy as np, soundfile as sf
+SR = 48000; T = json.load(open("voice/timing.json")); W = json.load(open("voice/words.json")); DUR = T["dur"]; L = T["lines"]
+N = int(SR * DUR); rng = np.random.default_rng(11)
+LS = lambda i: L[i]["s"]; LE = lambda i: L[i]["e"]
+norm = lambda w: re.sub(r"[^a-z0-9-]", "", w.lower())
+def wt(i, w, k=0):
+    ws = [x for x in W if LS(i) - 0.05 <= x["s"] <= LE(i) + 0.05 and norm(x["w"]).startswith(w)]
+    return ws[min(k, len(ws) - 1)]["s"] if ws else LS(i)
+def env(n, a=0.004, d=0.25): x = np.arange(n) / SR; return np.minimum(1, x / a) * np.exp(-x / d)
+def tone(f, dur, d=0.25, harm=(1, .5, .25)): n = int(dur * SR); x = np.arange(n) / SR; return sum(h * np.sin(2 * np.pi * f * (k + 1) * x) for k, h in enumerate(harm)) * env(n, d=d)
+def sweep(f0, f1, dur, d=0.2): n = int(dur * SR); f = np.geomspace(f0, f1, n); return np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, 0.002, d)
+def lp(x, k): return np.convolve(x, np.ones(k) / k, "same")
+def put(buf, sig, at, g=1.0):
+    i = int(at * SR); j = min(len(buf), i + len(sig))
+    if 0 <= i < len(buf): buf[i:j] += g * sig[: j - i]
+t = np.arange(N) / SR
+music = np.zeros(N); sfx = np.zeros(N)
+# music: slow minor pad (Dm - Bb - Gm - A) + celesta-like plucks, music-box wonder with a dark undertone
+chords = [[146.8, 174.6, 220.0], [116.5, 146.8, 174.6], [98.0, 116.5, 146.8], [110.0, 138.6, 164.8]]
+cd = 2.4
+for k in range(int(DUR / cd) + 1):
+    c = chords[k % 4]; n = int(cd * SR * 1.2); x = np.arange(n) / SR; e = np.minimum(1, x / 0.6) * np.minimum(1, (n / SR - x) / 0.8)
+    pad = sum(np.sin(2 * np.pi * f * x) + 0.4 * np.sin(2 * np.pi * f * 2.003 * x) for f in c) * e; put(music, pad / 4, k * cd, 0.5)
+    for j in range(4): put(music, tone(c[(j + k) % 3] * 4, 0.7, 0.35, (1, .15)), k * cd + j * cd / 4, 0.06)
+# ambience: low cave drone + filtered wind + drips
+music += 0.12 * np.sin(2 * np.pi * 41 * t) * (0.8 + 0.2 * np.sin(2 * np.pi * 0.1 * t))
+sfx += lp(rng.normal(0, 1, N), 300) * 0.25
+for k in range(int(DUR * 1.3)): put(sfx, sweep(1800 + rng.random() * 800, 900, 0.08, 0.04), rng.random() * DUR, 0.12)
+for k in range(int(DUR * 6)): put(sfx, rng.normal(0, 1, int(0.01 * SR)) * env(int(0.01 * SR), 0.001, 0.004), rng.random() * DUR, 0.05)      # torch crackle
+# snoring: inhale rasp + exhale rumble following the monster's 1.4 rad/s breath (render uses sin(t*1.4))
+snore = np.zeros(N); ph = np.sin(t * 1.4)
+rasp = lp(rng.normal(0, 1, N), 6) * (0.5 + 0.5 * np.sin(2 * np.pi * 28 * t)); rum = lp(rng.normal(0, 1, N), 120) + 0.6 * np.sin(2 * np.pi * 55 * t)
+snore = np.where(ph > 0, rasp * np.clip(ph, 0, 1) ** 2 * 0.5, rum * np.clip(-ph, 0, 1) ** 2 * 0.9)
+t_eat = wt(1, "eats") - 0.15
+mask = np.ones(N); mask[int((t_eat) * SR):int((t_eat + 2.2) * SR)] = 0.0
+sfx += snore * 0.55 * mask
+# roar on "eats you"
+roar_n = int(1.6 * SR); x = np.arange(roar_n) / SR; roar = (lp(rng.normal(0, 1, roar_n), 8) + 0.8 * np.sin(2 * np.pi * (70 + 40 * np.exp(-x * 3)) * x) + 0.4 * np.sin(2 * np.pi * 140 * x)) * np.minimum(1, x / 0.05) * np.exp(-x * 1.4)
+put(sfx, roar / np.abs(roar).max(), t_eat + 0.25, 1.4); put(sfx, tone(38, 1.8, 0.9, (1, .6, .3)), t_eat + 0.25, 0.9)
+put(sfx, sweep(200, 2400, 0.2, 0.15), t_eat + 0.05, 0.25)                                                            # eye-snap whoosh
+for i in range(2): put(music, np.zeros(1), 0, 0)
+music[int(t_eat * SR):int((t_eat + 1.4) * SR)] *= 0.2
+# egg wobble rattle + shimmer
+for k in range(6): put(sfx, tone(900 + k * 40, 0.05, 0.02, (1,)), LS(1) + 0.3 + k * 0.12, 0.08)
+put(sfx, tone(1568, 1.0, 0.6, (1, .2)), LS(1) + 0.1, 0.06)
+# kids: footsteps on gravel + whooshes on cuts
+for k in range(14): put(sfx, lp(rng.normal(0, 1, int(0.06 * SR)), 3) * env(int(0.06 * SR), 0.002, 0.02), LS(2) + 0.15 + k * 0.28, 0.25)
+shots = re.findall(r'^\s*\[(\d+), (null|"[^"]+"), \(t', open("shots_src.js").read(), re.M)
+cuts = sorted({(wt(int(l), w.strip('"')) if w != "null" else LS(int(l))) - 0.06 for l, w in shots}); cuts = [c for c in cuts if c > 0.3]
+for c in cuts: n = int(0.3 * SR); w = lp(rng.normal(0, 1, n), 30) * np.sin(np.linspace(0, np.pi, n)) ** 2; put(sfx, w / np.abs(w).max(), c - 0.12, 0.18)
+voice, sr = sf.read("voice/voice.wav"); vo = np.zeros(N); vo[: min(N, len(voice))] = voice[:N]
+e = np.convolve(np.abs(vo), np.ones(2400) / 2400, "same"); dk = 1 - 0.5 * np.clip(e / (e.max() * 0.25), 0, 1)
+mix = vo + music * 0.5 * dk + sfx * 0.45 * (1 - 0.3 * np.clip(e / (e.max() * 0.25), 0, 1)); mix /= np.abs(mix).max() * 1.05
+fade = np.ones(N); fade[-int(.3 * SR):] = np.linspace(1, 0, int(.3 * SR)); mix *= fade
+sf.write("mix.wav", mix.astype(np.float32), SR); print("ok", round(DUR, 2), len(cuts), "cuts")

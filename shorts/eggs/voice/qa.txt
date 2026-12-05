@@ -1,0 +1,6 @@
+00 1.00 | In this town, you steal your pet from a sleeping monster.
+      heard: In this town, you steal your pet from a sleeping monster.
+01 0.88 | Steal the wrong egg, and he eats you.
+      heard: steal the wrong egg and he eats ya.
+02 0.89 | Every year, the bravest kids sneak into his cave.
+      heard: Every year, the bravest kids sneak into his cage.
