@@ -66,8 +66,33 @@ for c in cuts: n = int(0.3 * SR); w = lp(rng.normal(0, 1, n), 30) * np.sin(np.li
 if len(sys.argv) > 1:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", sys.argv[1], "-ac", "1", "-ar", str(SR), "/tmp/m.wav"], check=True)
     m, _ = sf.read("/tmp/m.wav"); music = np.tile(m, int(np.ceil(N / len(m))))[:N] / (np.abs(m).max() + 1e-9) * 0.9
+
+# ---- three featured sounds, loud enough to sit above any music track ----
+fx3 = np.zeros(N)
+# 1) big monster snore over the opening (until the eye snaps open), synced to the breath sin(t*1.4)
+sn_end = t_eat; n_end = int(sn_end * SR); tt = t[:n_end]; ph3 = np.sin(tt * 1.4)
+inh = lp(rng.normal(0, 1, n_end), 4) * (0.6 + 0.4 * np.sin(2 * np.pi * 34 * tt)) * np.clip(ph3, 0, 1) ** 1.5
+exh = (lp(rng.normal(0, 1, n_end), 90) * 1.4 + 0.9 * np.sin(2 * np.pi * (48 + 6 * np.sin(2 * np.pi * 3 * tt)) * tt)) * np.clip(-ph3, 0, 1) ** 1.5
+whistle = 0.25 * np.sin(2 * np.pi * (700 + 200 * np.clip(-ph3, 0, 1)) * tt) * np.clip(-ph3, 0, 1) ** 4
+snore3 = inh * 0.7 + exh + whistle; snore3 /= np.abs(snore3).max() + 1e-9; fx3[:n_end] += snore3 * 0.75
+# also snore under the second cave sequence (kids sneaking, choosing eggs) — quieter
+a0, a1 = int(LS(2) * SR), int(LS(8) * SR); tt = t[a0:a1]; ph3 = np.sin(tt * 1.4)
+ex2 = (lp(rng.normal(0, 1, a1 - a0), 90) * 1.4 + 0.9 * np.sin(2 * np.pi * 50 * tt)) * np.clip(-ph3, 0, 1) ** 1.5; fx3[a0:a1] += ex2 / (np.abs(ex2).max() + 1e-9) * 0.35
+# 2) egg crack at the hatch: three sharp cracks building up + a final shell crunch and pop
+td3 = wt(8, "did")
+def crack(at, g):
+    n = int(0.09 * SR); c = rng.normal(0, 1, n) * np.exp(-np.arange(n) / SR / 0.012); c = c - lp(c, 6); put(fx3, c / np.abs(c).max(), at, g)
+for k, (dt, g) in enumerate([(-0.9, 0.45), (-0.55, 0.55), (-0.25, 0.65), (0.0, 1.0)]): crack(td3 + dt, g)
+for k in range(10): crack(td3 + 0.02 + k * 0.025, 0.35 * (1 - k / 10))
+put(fx3, sweep(180, 90, 0.25, 0.12), td3, 0.6); put(fx3, sweep(400, 2600, 0.7, 0.5), td3 + 0.05, 0.25)
+# 3) deep thud when the giant drops to his knee (and a smaller one when the small monsters kneel)
+def thud(at, g, f0=42):
+    n = int(1.6 * SR); x = np.arange(n) / SR; b = np.sin(2 * np.pi * (f0 + 30 * np.exp(-x * 9)) * x) * np.exp(-x * 2.6); r = lp(rng.normal(0, 1, n), 140) * np.exp(-x * 3.5)
+    d = b + 0.7 * r / (np.abs(r).max() + 1e-9); put(fx3, d / np.abs(d).max(), at, g)
+thud(wt(14, "knelt") + 0.45, 1.0, 38); thud(wt(14, "knelt") + 0.55, 0.4, 60)
+thud(wt(11, "knelt") + 0.3, 0.45, 55)
 voice, sr = sf.read("voice/voice.wav"); vo = np.zeros(N); vo[: min(N, len(voice))] = voice[:N]
 e = np.convolve(np.abs(vo), np.ones(2400) / 2400, "same"); dk = 1 - 0.5 * np.clip(e / (e.max() * 0.25), 0, 1)
-mix = vo + music * 0.5 * dk + sfx * 0.45 * (1 - 0.3 * np.clip(e / (e.max() * 0.25), 0, 1)); mix /= np.abs(mix).max() * 1.05
+mix = vo + music * (0.38 if len(sys.argv) > 1 else 0.5) * dk + sfx * 0.45 * (1 - 0.3 * np.clip(e / (e.max() * 0.25), 0, 1)) + fx3 * 0.55; mix /= np.abs(mix).max() * 1.05
 fade = np.ones(N); fade[-int(.3 * SR):] = np.linspace(1, 0, int(.3 * SR)); mix *= fade
 sf.write(sys.argv[2] if len(sys.argv) > 2 else "mix.wav", mix.astype(np.float32), SR); print("ok", round(DUR, 2), len(cuts), "cuts")
