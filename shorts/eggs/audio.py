@@ -1,5 +1,5 @@
 # "The Egg" sound: cave ambience + snoring + roar + spooky-wonder music, under the cloned voice.
-import json, re, numpy as np, soundfile as sf
+import json, re, sys, subprocess, numpy as np, soundfile as sf
 SR = 48000; T = json.load(open("voice/timing.json")); W = json.load(open("voice/words.json")); DUR = T["dur"]; L = T["lines"]
 N = int(SR * DUR); rng = np.random.default_rng(11)
 LS = lambda i: L[i]["s"]; LE = lambda i: L[i]["e"]
@@ -63,8 +63,11 @@ for k in range(14): put(sfx, lp(rng.normal(0, 1, int(0.06 * SR)), 3) * env(int(0
 shots = re.findall(r'^\s*\[(\d+), (null|"[^"]+"), \(t', open("shots_src.js").read(), re.M)
 cuts = sorted({(wt(int(l), w.strip('"')) if w != "null" else LS(int(l))) - 0.06 for l, w in shots}); cuts = [c for c in cuts if c > 0.3]
 for c in cuts: n = int(0.3 * SR); w = lp(rng.normal(0, 1, n), 30) * np.sin(np.linspace(0, np.pi, n)) ** 2; put(sfx, w / np.abs(w).max(), c - 0.12, 0.18)
+if len(sys.argv) > 1:
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", sys.argv[1], "-ac", "1", "-ar", str(SR), "/tmp/m.wav"], check=True)
+    m, _ = sf.read("/tmp/m.wav"); music = np.tile(m, int(np.ceil(N / len(m))))[:N] / (np.abs(m).max() + 1e-9) * 0.9
 voice, sr = sf.read("voice/voice.wav"); vo = np.zeros(N); vo[: min(N, len(voice))] = voice[:N]
 e = np.convolve(np.abs(vo), np.ones(2400) / 2400, "same"); dk = 1 - 0.5 * np.clip(e / (e.max() * 0.25), 0, 1)
 mix = vo + music * 0.5 * dk + sfx * 0.45 * (1 - 0.3 * np.clip(e / (e.max() * 0.25), 0, 1)); mix /= np.abs(mix).max() * 1.05
 fade = np.ones(N); fade[-int(.3 * SR):] = np.linspace(1, 0, int(.3 * SR)); mix *= fade
-sf.write("mix.wav", mix.astype(np.float32), SR); print("ok", round(DUR, 2), len(cuts), "cuts")
+sf.write(sys.argv[2] if len(sys.argv) > 2 else "mix.wav", mix.astype(np.float32), SR); print("ok", round(DUR, 2), len(cuts), "cuts")

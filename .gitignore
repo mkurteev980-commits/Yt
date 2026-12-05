@@ -29,3 +29,5 @@ shorts/eggs/probe/
 shorts/eggs/jsm/
 shorts/eggs/render*.log
 shorts/eggs/voice/gen.log
+shorts/eggs/ref/
+shorts/eggs/mix_cc.wav
