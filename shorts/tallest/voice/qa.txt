@@ -4,5 +4,37 @@
       heard: Nobody knows where.
 02 1.00 | I'm Leo. The shortest kid in town.
       heard: I'm Leo, the shortest kid in town.
-03 1.00 | I've never been scared a day in my life.
-      heard: I've never been scared a day in my life.
+03 1.00 | And I have a little brother. He's even shorter than me.
+      heard: and I have a little brother. He's even shorter than me.
+04 0.88 | I was tired of being the shortest. So I bought Grow-Fast Vitamins.
+      heard: I was tired of being the shortest, so I bought Grophaz vitamins.
+05 0.88 | Take one a week. I took all twelve.
+      heard: Take one a week, I took all 12.
+06 1.00 | I woke up with my feet sticking out the window. It was Saturday night.
+      heard: I woke up with my feet sticking out the window. It was Saturday night.
+07 1.00 | By morning, the whole town was wearing everything tall. Heels. Hats. Ladders.
+      heard: By morning, the whole town was wearing everything tall, heels, hats, ladders.
+08 1.00 | I hid behind the church. Knees in my ears.
+      heard: I hid behind the church, knees in my ears.
+09 0.80 | Twelve o'clock. The monster came over the hills, eyes like traffic lights.
+      heard: 12 o 'clock. The monster came over the hills, eyes like traffic lights.
+10 1.00 | Mom ran in front of me and stood on her tiptoes.
+      heard: Mom ran in front of me and stood on her tiptoes.
+11 1.00 | For the first time in her life, she was trying to be taller than me.
+      heard: For the first time in her life, she was trying to be taller than me.
+12 1.00 | The claw went right past her. And picked me up like a french fry.
+      heard: the claw went right past her and picked me up like a french fry.
+13 0.93 | Up in the clouds, it set me down. Basketball hoops the size of houses.
+      heard: Up in the clouds, it set me down. Basketball hooves the size of houses.
+14 0.80 | No ducking. Three hundred tall people, eating cake.
+      heard: No ducking, 300 tall people eating cake.
+15 1.00 | It was the first place I ever fit.
+      heard: It was the first place I ever fit.
+16 1.00 | Then the monster's baby walked in. Tiny. Pink. Big eyes.
+      heard: Then the monster's baby walked in, tiny pink, big eyes.
+17 1.00 | Down in the town, my little brother waved up at the sky.
+      heard: Down in the town, my little brother waved up at the sky.
+18 1.00 | And the baby turned around.
+      heard: and the baby turned around.
+19 1.00 | Because baby monsters take the shortest.
+      heard: because baby monsters take the shortest.
